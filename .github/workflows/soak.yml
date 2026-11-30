@@ -86,7 +86,7 @@ jobs:
       - name: Install k6
         run: |
           set -euo pipefail
-          curl -fsSL \
+          curl -fsSL --proto '=https' \
             "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" \
             | tar -xz -C /tmp
           install -m 0755 "/tmp/k6-${K6_VERSION}-linux-amd64/k6" /tmp/k6

@@ -220,7 +220,7 @@ jobs:
         if: steps.processor.outputs.permitted == 'true'
         run: |
           set -euo pipefail
-          curl -fsSL \
+          curl -fsSL --proto '=https' \
             "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-${K6_ARCH}.tar.gz" \
             | tar -xz -C /tmp
           install -m 0755 "/tmp/k6-${K6_VERSION}-linux-${K6_ARCH}/k6" /tmp/k6
@@ -318,9 +318,10 @@ jobs:
             WALK=(-backfill-gap=1h -retry-deferred -enrol-first -live-every=60s)
             DESCRIPTION="compose stack, production's limits, $PERF_SERVER_CPUS processors"
           fi
-          # The burst's fleet is installed first too, and returns sending its live minutes.
+          # The burst's fleet is installed first too, returns sending its live minutes, and answers
+          # the log pages its technicians open.
           if [ "$BURST" = true ]; then
-            WALK=(-enrol-first -live-every=60s)
+            WALK=(-enrol-first -live-every=60s -answer-log-pulls)
             DESCRIPTION="compose stack, production's limits, $PERF_SERVER_CPUS processors"
           fi
           read -ra JOURNEY_SCENARIOS <<<"$JOURNEYS"

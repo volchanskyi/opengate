@@ -15,7 +15,7 @@ import (
 )
 
 // StatementCounter counts every statement a traced pool sends, a transaction's begin and commit
-// included, so each is one trip to the database.
+// and each COPY included, so each is one trip to the database.
 type StatementCounter struct {
 	mu         sync.Mutex
 	statements []string
@@ -31,6 +31,17 @@ func (c *StatementCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, dat
 
 // TraceQueryEnd records nothing; a statement counts once it is sent.
 func (c *StatementCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// TraceCopyFromStart records one COPY by the table it loads.
+func (c *StatementCounter) TraceCopyFromStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceCopyFromStartData) context.Context {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.statements = append(c.statements, "COPY "+strings.Join(data.TableName, "."))
+	return ctx
+}
+
+// TraceCopyFromEnd records nothing; a COPY counts once it starts.
+func (c *StatementCounter) TraceCopyFromEnd(context.Context, *pgx.Conn, pgx.TraceCopyFromEndData) {}
 
 // Take returns the statements counted since the last call, and starts the count again.
 func (c *StatementCounter) Take() []string {

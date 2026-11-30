@@ -5,6 +5,6 @@
 
 # download fetches url into destination; three retries five seconds apart follow any error.
 download() {
-  curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 5 \
+  curl --proto '=https' --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 5 \
     --connect-timeout 10 --max-time 300 -o "$2" "$1"
 }

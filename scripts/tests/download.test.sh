@@ -35,10 +35,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The helper fetches over HTTPS only, so the host serves a certificate curl trusts for this run.
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
+  -addext subjectAltName=IP:127.0.0.1 -keyout "$WORK/key.pem" -out "$WORK/cert.pem" 2>/dev/null
+export CURL_CA_BUNDLE="$WORK/cert.pem"
+
 # GitHub's release host answered 403 to one download and 200 minutes later; this host answers
 # /flaky with 403 once and then the file, /gone with 404 always, and counts every request.
 cat >"$WORK/host.py" <<'HOST'
 import http.server
+import ssl
 import sys
 
 work = sys.argv[1]
@@ -66,6 +72,9 @@ class Host(http.server.BaseHTTPRequestHandler):
 
 
 server = http.server.HTTPServer(("127.0.0.1", 0), Host)
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain(f"{work}/cert.pem", f"{work}/key.pem")
+server.socket = tls.wrap_socket(server.socket, server_side=True)
 with open(f"{work}/port", "w", encoding="utf-8") as out:
     out.write(str(server.server_address[1]))
 server.serve_forever()
@@ -79,7 +88,7 @@ done
 PORT="$(cat "$WORK/port")"
 
 if bash -c 'set -euo pipefail; . "$1"; download "$2" "$3"' _ "$LIB" \
-  "http://127.0.0.1:$PORT/flaky" "$WORK/flaky.out" 2>"$WORK/flaky.err" \
+  "https://127.0.0.1:$PORT/flaky" "$WORK/flaky.out" 2>"$WORK/flaky.err" \
   && [ "$(cat "$WORK/flaky.out")" = "release bytes" ]; then
   pass "a download refused once is fetched on the next attempt"
 else
@@ -92,7 +101,7 @@ else
 fi
 
 if bash -c 'set -euo pipefail; . "$1"; download "$2" "$3"' _ "$LIB" \
-  "http://127.0.0.1:$PORT/gone" "$WORK/gone.out" 2>/dev/null; then
+  "https://127.0.0.1:$PORT/gone" "$WORK/gone.out" 2>/dev/null; then
   fail "a download the host never has reported success"
 else
   pass "a download the host never has fails"

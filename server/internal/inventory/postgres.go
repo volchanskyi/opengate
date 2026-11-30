@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/volchanskyi/opengate/server/internal/dbtx"
 )
 
@@ -32,9 +34,11 @@ func NewPostgresInventoryRepository(db *sql.DB) *PostgresInventoryRepository {
 	return &PostgresInventoryRepository{db: db}
 }
 
-// Replace implements Repository.
+// Replace implements Repository, streaming the report's rows to the database through COPY a
+// few at a time, so the server holds one row of a report at once.
 func (r *PostgresInventoryRepository) Replace(ctx context.Context, deviceID uuid.UUID, ts time.Time, components []Component) error {
-	if _, ok := dbtx.TenantFromContext(ctx); !ok {
+	tenant, ok := dbtx.TenantFromContext(ctx)
+	if !ok {
 		return dbtx.ErrTenantRequired
 	}
 	if len(components) == 0 {
@@ -44,32 +48,70 @@ func (r *PostgresInventoryRepository) Replace(ctx context.Context, deviceID uuid
 		ts = time.Now()
 	}
 	ts = ts.UTC()
-	tenant, _ := dbtx.TenantFromContext(ctx)
-	rows := inventoryRowsOf(components)
-	return dbtx.Scoped(ctx, r.db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, upsertInventoryStatement,
-			tenant.TenantID, deviceID, ts, rows.kinds, rows.names, rows.versions, rows.ports,
-			rows.protos, rows.states, rows.runtimes, rows.images); err != nil {
-			return fmt.Errorf("upsert inventory components: %w", err)
+	conn, err := r.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("take an inventory connection: %w", err)
+	}
+	defer conn.Close()
+	return conn.Raw(func(driverConn any) error {
+		pgxConn, ok := driverConn.(*stdlib.Conn)
+		if !ok {
+			return fmt.Errorf("inventory store: a %T connection holds no COPY", driverConn)
 		}
-		// Prune components absent from this scan so the stored rows always equal
-		// the device's latest footprint (bounded by the agent's per-category caps).
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM device_inventory
-			 WHERE tenant_id = current_setting('app.current_tenant')::uuid AND device_id = $1 AND last_seen < $2`,
-			deviceID, ts); err != nil {
-			return fmt.Errorf("prune stale inventory: %w", err)
-		}
-		return nil
+		return pgx.BeginFunc(ctx, pgxConn.Conn(), func(tx pgx.Tx) error {
+			return loadInventory(ctx, tx, tenant, deviceID, ts, components)
+		})
 	})
 }
 
-// upsertInventoryStatement writes a whole report in one statement, one array per column.
-const upsertInventoryStatement = `INSERT INTO device_inventory
+// loadInventory copies the report into the connection's incoming table, merges it into the
+// device's inventory and prunes what the report left out, in tx.
+func loadInventory(ctx context.Context, tx pgx.Tx, tenant dbtx.Tenant, deviceID uuid.UUID, ts time.Time, components []Component) error {
+	if _, err := tx.Exec(ctx, dbtx.SetLocalStatement, dbtx.SetLocalArgs(tenant)...); err != nil {
+		return fmt.Errorf("set tenant scope: %w", err)
+	}
+	if _, err := tx.Exec(ctx, incomingInventoryTable); err != nil {
+		return fmt.Errorf("open the incoming inventory table: %w", err)
+	}
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{incomingInventoryName}, incomingInventoryColumns,
+		&inventorySource{components: components}); err != nil {
+		return fmt.Errorf("copy inventory components: %w", err)
+	}
+	if _, err := tx.Exec(ctx, mergeInventoryStatement, tenant.TenantID, deviceID, ts); err != nil {
+		return fmt.Errorf("merge inventory components: %w", err)
+	}
+	// Prune components absent from this scan so the stored rows always equal
+	// the device's latest footprint (bounded by the agent's per-category caps).
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM device_inventory
+		 WHERE tenant_id = current_setting('app.current_tenant')::uuid AND device_id = $1 AND last_seen < $2`,
+		deviceID, ts); err != nil {
+		return fmt.Errorf("prune stale inventory: %w", err)
+	}
+	return nil
+}
+
+// incomingInventoryName is the table a report is copied into before it is merged.
+const incomingInventoryName = "inventory_incoming"
+
+// incomingInventoryTable lasts as long as its connection and empties at every commit; ord is a
+// row's place in its report.
+const incomingInventoryTable = `CREATE TEMP TABLE IF NOT EXISTS inventory_incoming
+	   (ord bigint, kind text, name text, version text, port int, proto text, state text, runtime text,
+	    image text)
+	 ON COMMIT DELETE ROWS`
+
+// incomingInventoryColumns are the incoming table's columns in inventorySource's order.
+var incomingInventoryColumns = []string{"ord", "kind", "name", "version", "port", "proto", "state", "runtime", "image"}
+
+// mergeInventoryStatement writes the incoming rows into the device's inventory in one statement,
+// the last row a report names under each key standing, since one statement updates a row once.
+const mergeInventoryStatement = `INSERT INTO device_inventory
 	   (tenant_id, device_id, kind, name, version, port, proto, state, runtime, image, first_seen, last_seen)
 	 SELECT $1, $2, kind, name, version, port, proto, state, runtime, image, $3, $3
-	   FROM unnest($4::text[], $5::text[], $6::text[], $7::int[], $8::text[], $9::text[], $10::text[], $11::text[])
-	     AS c(kind, name, version, port, proto, state, runtime, image)
+	   FROM (SELECT DISTINCT ON (kind, name, port, proto) *
+	           FROM inventory_incoming
+	          ORDER BY kind, name, port, proto, ord DESC) AS latest
 	 ON CONFLICT (tenant_id, device_id, kind, name, port, proto) DO UPDATE SET
 	   version   = EXCLUDED.version,
 	   state     = EXCLUDED.state,
@@ -77,47 +119,38 @@ const upsertInventoryStatement = `INSERT INTO device_inventory
 	   image     = EXCLUDED.image,
 	   last_seen = EXCLUDED.last_seen`
 
-// inventoryRows is a report's valid components column by column, sanitized, each key once.
-type inventoryRows struct {
-	kinds, names, versions, protos, states, runtimes, images []string
-	ports                                                    []int32
+// inventorySource hands COPY the report's components of an accepted kind one at a time,
+// sanitized, in one reused set of values.
+type inventorySource struct {
+	components []Component
+	// at is the component Values reads, and next the one Next examines first.
+	at, next int
+	values   [9]any
 }
 
-// inventoryRowsOf keeps the last component a report names under each key, since one statement
-// updates a row once, and skips a component of no accepted kind.
-func inventoryRowsOf(components []Component) inventoryRows {
-	type key struct {
-		kind, name, proto string
-		port              int32
-	}
-	at := make(map[key]int, len(components))
-	var rows inventoryRows
-	for _, c := range components {
-		if !validKind(c.Kind) {
-			continue
+// Next moves to the next component of an accepted kind, reporting whether there is one.
+func (s *inventorySource) Next() bool {
+	for s.next < len(s.components) {
+		s.at = s.next
+		s.next++
+		if validKind(s.components[s.at].Kind) {
+			return true
 		}
-		name, proto, port := sanitizeInventoryText(c.Name), sanitizeInventoryText(c.Proto), int32(c.Port)
-		k := key{kind: c.Kind, name: name, proto: proto, port: port}
-		i, seen := at[k]
-		if !seen {
-			i = len(rows.kinds)
-			at[k] = i
-			rows.kinds = append(rows.kinds, c.Kind)
-			rows.names = append(rows.names, name)
-			rows.ports = append(rows.ports, port)
-			rows.protos = append(rows.protos, proto)
-			rows.versions = append(rows.versions, "")
-			rows.states = append(rows.states, "")
-			rows.runtimes = append(rows.runtimes, "")
-			rows.images = append(rows.images, "")
-		}
-		rows.versions[i] = sanitizeInventoryText(c.Version)
-		rows.states[i] = sanitizeInventoryText(c.State)
-		rows.runtimes[i] = sanitizeInventoryText(c.Runtime)
-		rows.images[i] = sanitizeInventoryText(c.Image)
 	}
-	return rows
+	return false
 }
+
+// Values is the current component in incomingInventoryColumns' order.
+func (s *inventorySource) Values() ([]any, error) {
+	c := s.components[s.at]
+	s.values = [9]any{int64(s.at), c.Kind, sanitizeInventoryText(c.Name), sanitizeInventoryText(c.Version),
+		int32(c.Port), sanitizeInventoryText(c.Proto), sanitizeInventoryText(c.State),
+		sanitizeInventoryText(c.Runtime), sanitizeInventoryText(c.Image)}
+	return s.values[:], nil
+}
+
+// Err reports nothing, since the report is already in memory.
+func (s *inventorySource) Err() error { return nil }
 
 // ListForDevice implements Repository.
 func (r *PostgresInventoryRepository) ListForDevice(ctx context.Context, deviceID uuid.UUID, limit int) ([]Component, error) {

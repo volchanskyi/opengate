@@ -48,7 +48,7 @@ rtc = "0.21"
 
 gethostname = "1.1"
 sysinfo = "0.39"
-ed25519-dalek = { version = "2", features = ["std"] }
+ed25519-dalek = "3"
 sha2 = "0.11"
 hex = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
