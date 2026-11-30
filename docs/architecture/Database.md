@@ -297,10 +297,12 @@ logs is the agent connection's scope rather than an RLS row. See
 The `device_inventory` table stores each device's current auto-discovered
 footprint — one row per discovered component from a
 [`DiscoveryReport`](Wire-Protocol.md): a listening port, host service, database
-engine, container, or installed package. A whole report is written in one
-statement over one array per column, then the components it no longer names are
-pruned, so a report costs the same five round trips at any size
-([`postgres.go`](../../server/internal/inventory/postgres.go)).
+engine, container, or installed package. A whole report is streamed through
+`COPY` into a temporary table each connection keeps, merged into
+`device_inventory` in one statement, the last component the report names under
+each key standing, and the components it no longer names are pruned. A report
+costs the same seven round trips at any size, and the server holds one row of
+it at a time ([`postgres.go`](../../server/internal/inventory/postgres.go)).
 
 | Column | Type | Description |
 |--------|------|-------------|

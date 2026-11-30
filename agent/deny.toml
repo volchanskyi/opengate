@@ -51,7 +51,6 @@ skip = [
   { crate = "quinn-udp@0.5.16",                reason = "quinn-udp 0.5/0.6 stagger — quinn 0.11 pins 0.5, the webrtc-rs UDP transport carries 0.6" },
   { crate = "rand_core@0.6.4",                 reason = "rand_core 0.6/0.9 stagger pairs with rand version stagger across crypto stack" },
   { crate = "sha1@0.10.6",                     reason = "sha1 0.10/0.11 stagger — the DTLS/SRTP stack pins 0.10, tungstenite's handshake carries 0.11" },
-  { crate = "sha2@0.10.9",                     reason = "RustCrypto 0.10→0.11 stagger paired with digest split" },
   { crate = "syn@2.0.117",                     reason = "syn 2→3 ecosystem stagger; 3.x via the dtolnay proc-macro cohort (serde_derive, thiserror-impl, async-trait, clap_derive), 2.x via asn1-rs-derive under the webrtc-rs x509 stack and the rkyv/dalek derive macros. Build-time only — no syn in the shipped binary. Clears when those move their macro deps to syn 3." },
   { crate = "thiserror@1.0.69",                reason = "thiserror 1→2 ecosystem stagger; pre-existing slack, candidate to resolve by bumping direct deps to v2" },
   { crate = "thiserror-impl@1.0.69",           reason = "proc-macro half of thiserror, must move in lockstep with thiserror skip above" },

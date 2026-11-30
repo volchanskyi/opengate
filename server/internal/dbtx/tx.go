@@ -35,11 +35,17 @@ func Scoped(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	return nil
 }
 
+// SetLocalStatement sets the tenant GUCs for the transaction it runs in, from SetLocalArgs.
+const SetLocalStatement = `SELECT set_config('app.current_tenant', $1, true), set_config('app.is_admin', $2, true)`
+
+// SetLocalArgs are SetLocalStatement's arguments for tenant.
+func SetLocalArgs(tenant Tenant) []any {
+	return []any{tenant.TenantID.String(), strconv.FormatBool(tenant.IsAdmin)}
+}
+
 // SetLocal sets tenant GUCs for the lifetime of tx.
 func SetLocal(ctx context.Context, tx *sql.Tx, tenant Tenant) error {
-	if _, err := tx.ExecContext(ctx,
-		`SELECT set_config('app.current_tenant', $1, true), set_config('app.is_admin', $2, true)`,
-		tenant.TenantID.String(), strconv.FormatBool(tenant.IsAdmin)); err != nil {
+	if _, err := tx.ExecContext(ctx, SetLocalStatement, SetLocalArgs(tenant)...); err != nil {
 		return fmt.Errorf("set tenant scope: %w", err)
 	}
 	return nil
