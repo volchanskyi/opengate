@@ -111,6 +111,7 @@ func (a *AgentConn) afterSignIn(ctx context.Context, msg *protocol.ControlMessag
 			a.logger.Warn("send trust bundle", "device_id", a.DeviceID, "error", err)
 		}
 	}
+	a.askForMissingInventory(ctx)
 	a.offerRenewal(ctx)
 	if a.registered != nil {
 		a.registered(a)

@@ -76,7 +76,7 @@ func TestCatchUpSentWithoutPermissionIsToldToWaitAndStoresNothing(t *testing.T) 
 	machine.Send(catchUpBatch(protocol.BackfillSample{Name: "cpu.total", TS: anHourAgo.Unix(), Value: 64}))
 
 	wait := machine.Await(protocol.MsgDeferBackfill)
-	assert.Positive(t, wait.RetryAfter, "the machine is told when to ask again")
+	assert.Positive(t, wait.RetryAfterSecs, "the machine is told when to ask again")
 	assert.False(t, machine.Received(protocol.MsgMetricBackfillAck), "the batch is not confirmed")
 
 	product.publishReadings()

@@ -582,7 +582,7 @@ fn golden_control_frame_grant_backfill() {
 #[test]
 fn golden_control_frame_defer_backfill() {
     let msg = ControlMessage::DeferBackfill {
-        retry_after: 30,
+        retry_after_secs: 30,
         since_ts: 0,
     };
     let frame = Frame::Control(msg);

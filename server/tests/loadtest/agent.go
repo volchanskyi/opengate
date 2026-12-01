@@ -134,12 +134,14 @@ func handshake(stream io.ReadWriter, certDER []byte) error {
 	return nil
 }
 
-// agentCapabilities advertises Terminal always, and with backfill configured what a catching-up
-// agent reads: the server gates admission, confirmations and re-send requests on them.
+// agentCapabilities advertises Terminal and inventory turns always, confirmations with live
+// windows, and with backfill what a catching-up agent reads: the server gates answers on them.
 func agentCapabilities(opts loadOptions) []protocol.AgentCapability {
-	caps := []protocol.AgentCapability{protocol.CapTerminal}
+	caps := []protocol.AgentCapability{protocol.CapTerminal, protocol.CapDiscoveryTurns}
 	if opts.backfillBatches > 0 || opts.backfillGap > 0 {
 		caps = append(caps, protocol.CapBackfill, protocol.CapLiveConfirmations, protocol.CapResendRequests)
+	} else if opts.liveEvery > 0 {
+		caps = append(caps, protocol.CapLiveConfirmations)
 	}
 	return caps
 }
@@ -165,7 +167,7 @@ func signIn(ctx context.Context, codec *protocol.Codec, stream soakStream, hostn
 		return fmt.Errorf("await the server's answer to the sign-in: %w", err)
 	}
 	if answer.Type == protocol.MsgComeBackLater {
-		return &toldToComeBack{wait: time.Duration(answer.RetryAfter) * time.Second}
+		return &toldToComeBack{wait: time.Duration(answer.RetryAfterSecs) * time.Second}
 	}
 	if err := stream.SetReadDeadline(time.Time{}); err != nil {
 		return fmt.Errorf("clear sign-in deadline: %w", err)

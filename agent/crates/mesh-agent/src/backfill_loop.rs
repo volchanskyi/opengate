@@ -193,12 +193,12 @@ impl BackfillCoordinator {
 
     /// Goes quiescent and returns the jittered delay before the caller restarts the session; the
     /// deferred batch stays unconfirmed, so it is planned again.
-    pub(crate) fn on_defer(&mut self, retry_after: u32) -> Duration {
+    pub(crate) fn on_defer(&mut self, retry_after_secs: u32) -> Duration {
         self.phase = Phase::Quiescent;
         self.in_flight = None;
         self.misses = 0;
         self.turn_answer_by = None;
-        let base = u64::from(retry_after.max(1));
+        let base = u64::from(retry_after_secs.max(1));
         // Jitter ±25 % so a fleet-wide reconnect herd de-synchronises its retries.
         let jitter = rand::rng().random_range(0..=(base / 2).max(1));
         Duration::from_secs(base.saturating_sub(base / 4).saturating_add(jitter))
@@ -317,7 +317,11 @@ impl BackfillCoordinator {
 
     /// Forgets what the server confirmed from `since_ts` on, since it asks for it again, and
     /// returns the jittered wait before catch-up restarts.
-    pub(crate) async fn on_resend_request(&mut self, since_ts: i64, retry_after: u32) -> Duration {
+    pub(crate) async fn on_resend_request(
+        &mut self,
+        since_ts: i64,
+        retry_after_secs: u32,
+    ) -> Duration {
         tracing::info!(since_ts, "backfill: the server asked for history again");
         if let Err(e) = self
             .write_store(move |sink| forget_after(sink.store_mut(), since_ts))
@@ -325,7 +329,7 @@ impl BackfillCoordinator {
         {
             tracing::warn!(error = %e, "backfill: forgetting confirmations failed");
         }
-        self.on_defer(retry_after)
+        self.on_defer(retry_after_secs)
     }
 
     /// When the turn request in flight must be answered by, or `None` when none waits.

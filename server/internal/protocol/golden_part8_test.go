@@ -48,7 +48,7 @@ func TestGoldenControlLiveWindowStored(t *testing.T) {
 func TestGoldenControlDeferBackfill(t *testing.T) {
 	msg := decodeControlFrame(t, "control_defer_backfill.bin")
 	assert.Equal(t, MsgDeferBackfill, msg.Type)
-	assert.Equal(t, uint32(30), msg.RetryAfter)
+	assert.Equal(t, uint32(30), msg.RetryAfterSecs)
 }
 
 func TestGoldenControlMetricBackfillBatch(t *testing.T) {

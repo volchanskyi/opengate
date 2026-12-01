@@ -8,9 +8,6 @@ pub mod packages;
 pub mod ports;
 pub mod services;
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-
 use mesh_protocol::{
     ControlMessage, DiscoveredContainer, DiscoveredDbEngine, DiscoveredPackage, DiscoveredPort,
     DiscoveredService,
@@ -65,35 +62,41 @@ impl DiscoveryProfile {
         self.truncated = truncated;
     }
 
-    /// A content fingerprint that excludes the timestamp, so unchanged host state hashes equal.
+    /// A content fingerprint that excludes the timestamp, so unchanged host state hashes equal. It is
+    /// FNV-1a over a fixed byte layout, so a value saved by one build matches under every other.
     pub fn fingerprint(&self) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut f = Fingerprint::default();
+        f.count(self.ports.len());
         for port in &self.ports {
-            port.proto.hash(&mut hasher);
-            port.port.hash(&mut hasher);
-            port.process.hash(&mut hasher);
+            f.text(&port.proto);
+            f.number(port.port);
+            f.text(&port.process);
         }
+        f.count(self.services.len());
         for service in &self.services {
-            service.name.hash(&mut hasher);
-            service.state.hash(&mut hasher);
+            f.text(&service.name);
+            f.text(&service.state);
         }
+        f.count(self.db_engines.len());
         for engine in &self.db_engines {
-            engine.engine.hash(&mut hasher);
-            engine.version.hash(&mut hasher);
-            engine.port.hash(&mut hasher);
+            f.text(&engine.engine);
+            f.text(&engine.version);
+            f.number(engine.port);
         }
+        f.count(self.containers.len());
         for container in &self.containers {
-            container.runtime.hash(&mut hasher);
-            container.image.hash(&mut hasher);
-            container.name.hash(&mut hasher);
-            container.state.hash(&mut hasher);
+            f.text(&container.runtime);
+            f.text(&container.image);
+            f.text(&container.name);
+            f.text(&container.state);
         }
+        f.count(self.packages.len());
         for package in &self.packages {
-            package.name.hash(&mut hasher);
-            package.version.hash(&mut hasher);
+            f.text(&package.name);
+            f.text(&package.version);
         }
-        self.truncated.hash(&mut hasher);
-        hasher.finish()
+        f.bytes(&[u8::from(self.truncated)]);
+        f.0
     }
 
     /// Serializes the profile into a `DiscoveryReport` stamped with `ts`; `tenant_id` stays empty.
@@ -126,6 +129,37 @@ pub fn collect_profile(stop: &dyn command::StopSignal) -> DiscoveryProfile {
     };
     profile.apply_caps();
     profile
+}
+
+/// FNV-1a over little-endian numbers and length-prefixed text, each category led by its count so
+/// an entry moved between categories changes the value.
+struct Fingerprint(u64);
+
+impl Default for Fingerprint {
+    fn default() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl Fingerprint {
+    fn bytes(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+
+    fn count(&mut self, n: usize) {
+        self.bytes(&(n as u64).to_le_bytes());
+    }
+
+    fn text(&mut self, text: &str) {
+        self.count(text.len());
+        self.bytes(text.as_bytes());
+    }
+
+    fn number(&mut self, n: u16) {
+        self.bytes(&n.to_le_bytes());
+    }
 }
 
 #[cfg(test)]
@@ -161,6 +195,27 @@ mod tests {
             }],
             truncated: false,
         }
+    }
+
+    #[test]
+    fn a_profile_fingerprints_to_the_same_number_under_every_build() {
+        assert_eq!(sample_profile().fingerprint(), 0x665c_e462_8322_a45c);
+    }
+
+    #[test]
+    fn an_entry_moved_to_another_category_changes_the_fingerprint() {
+        let mut as_service = DiscoveryProfile::default();
+        as_service.services.push(DiscoveredService {
+            name: "openssl".into(),
+            state: "3.0.13".into(),
+        });
+        let mut as_package = DiscoveryProfile::default();
+        as_package.packages.push(DiscoveredPackage {
+            name: "openssl".into(),
+            version: "3.0.13".into(),
+        });
+
+        assert_ne!(as_service.fingerprint(), as_package.fingerprint());
     }
 
     #[test]

@@ -7,6 +7,7 @@ mod client_tls;
 mod clock;
 mod control_loop;
 mod device_logs;
+mod discovery_turns;
 mod edge_sentinel;
 mod enrollment;
 mod event_watch;
@@ -194,6 +195,7 @@ async fn run(args: Args) -> Result<()> {
     let background = spawn_background(&args.data_dir);
     let Background {
         telemetry,
+        discovery,
         shared,
         backfill,
         stop,
@@ -210,6 +212,7 @@ async fn run(args: Args) -> Result<()> {
         update_config: update_config.map(std::sync::Arc::new),
         pending_update,
         telemetry,
+        discovery,
         shared,
         backfill,
         renewal: cert_renewal::Renewal::new(),
@@ -297,6 +300,7 @@ async fn start_update_watchdog(
 /// The background tasks' handles the control loop needs, and what stops them.
 struct Background {
     telemetry: control_loop::Telemetry,
+    discovery: discovery_turns::Discovery,
     shared: control_loop::Shared,
     backfill: Option<backfill_loop::BackfillCoordinator>,
     stop: stop::Stop,
@@ -355,12 +359,22 @@ fn spawn_background(data_dir: &Path) -> Background {
     ));
 
     let (discovery_tx, discovery_rx) =
-        std::sync::mpsc::sync_channel::<mesh_protocol::ControlMessage>(DISCOVERY_TELEMETRY_CAP);
+        std::sync::mpsc::sync_channel::<discovery_turns::ChangedList>(DISCOVERY_TELEMETRY_CAP);
+    let check = discovery_turns::CheckNow::new(stop.clone());
     tasks.push(edge_sentinel::spawn_discovery(
         discovery_tx,
+        shared_sink.clone(),
+        check.clone(),
         maintenance.clone(),
         stop.clone(),
     ));
+    // Turns need the local store, which records the list the server last stored.
+    let discovery = discovery_turns::Discovery {
+        rx: discovery_rx,
+        turns: shared_sink
+            .clone()
+            .map(|store| discovery_turns::DiscoveryTurns::new(store, check)),
+    };
     tasks.push(event_watch::spawn_event_watch(
         alert_sink.clone(),
         maintenance.clone(),
@@ -390,8 +404,8 @@ fn spawn_background(data_dir: &Path) -> Background {
         telemetry: control_loop::Telemetry {
             health_rx,
             host_metric_rx,
-            discovery_rx,
         },
+        discovery,
         shared: control_loop::Shared {
             alert_sink,
             alert_rules_mailbox,
@@ -551,12 +565,14 @@ pub(crate) fn agent_capabilities(has_local_store: bool) -> Vec<mesh_protocol::Ag
         AgentCapability::DirectChannels,
         AgentCapability::AlertAnswers,
     ];
-    // Confirmations and re-send requests act on the local store catch-up reads.
+    // Confirmations and re-send requests act on the local store catch-up reads, and inventory
+    // turns record the list the server stored there.
     if has_local_store {
         caps.extend([
             AgentCapability::Backfill,
             AgentCapability::LiveConfirmations,
             AgentCapability::ResendRequests,
+            AgentCapability::DiscoveryTurns,
         ]);
     }
     caps
@@ -654,6 +670,13 @@ mod tests {
         assert!(with_store.contains(&LiveConfirmations) && with_store.contains(&ResendRequests));
         let without = agent_capabilities(false);
         assert!(!without.contains(&LiveConfirmations) && !without.contains(&ResendRequests));
+    }
+
+    #[test]
+    fn inventory_turns_are_taken_only_with_a_local_store() {
+        use mesh_protocol::AgentCapability::DiscoveryTurns;
+        assert!(agent_capabilities(true).contains(&DiscoveryTurns));
+        assert!(!agent_capabilities(false).contains(&DiscoveryTurns));
     }
 
     #[test]

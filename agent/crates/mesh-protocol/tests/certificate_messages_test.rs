@@ -98,20 +98,20 @@ fn go_certificate_refused_decodes() {
     match decode_go_golden("go_control_certificate_refused.bin") {
         ControlMessage::CertificateRefused {
             reason,
-            retry_after,
+            retry_after_secs,
         } => {
             assert_eq!(reason, "rate-limited");
-            assert_eq!(retry_after, 3600);
+            assert_eq!(retry_after_secs, 3600);
         }
         other => panic!("expected CertificateRefused, got {other:?}"),
     }
     match decode_go_golden("go_control_certificate_refused_min.bin") {
         ControlMessage::CertificateRefused {
             reason,
-            retry_after,
+            retry_after_secs,
         } => {
             assert_eq!(reason, "");
-            assert_eq!(retry_after, 0);
+            assert_eq!(retry_after_secs, 0);
         }
         other => panic!("expected CertificateRefused, got {other:?}"),
     }
@@ -137,7 +137,7 @@ fn server_to_agent_certificate_messages_decode_from_a_bare_type() {
     ));
     assert!(matches!(
         decode_map(&[("type", "CertificateRefused")]),
-        ControlMessage::CertificateRefused { reason, retry_after: 0 } if reason.is_empty()
+        ControlMessage::CertificateRefused { reason, retry_after_secs: 0 } if reason.is_empty()
     ));
     assert!(matches!(
         decode_map(&[("type", "TrustBundle")]),

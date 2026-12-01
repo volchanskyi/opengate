@@ -10,7 +10,7 @@ import (
 func TestGoldenControlComeBackLater(t *testing.T) {
 	msg := decodeControlFrame(t, "control_come_back_later.bin")
 
-	assert.Equal(t, &ControlMessage{Type: MsgComeBackLater, RetryAfter: 17}, msg)
+	assert.Equal(t, &ControlMessage{Type: MsgComeBackLater, RetryAfterSecs: 17}, msg)
 }
 
 func TestGenerateComeBackLaterReverseGoldens(t *testing.T) {
@@ -18,8 +18,8 @@ func TestGenerateComeBackLaterReverseGoldens(t *testing.T) {
 	codec := &Codec{}
 
 	writeReverseControlFrame(t, dir, codec, "control_come_back_later", &ControlMessage{
-		Type:       MsgComeBackLater,
-		RetryAfter: 17,
+		Type:           MsgComeBackLater,
+		RetryAfterSecs: 17,
 	})
 	// A wait of nought is dropped from the wire map, which the agent reads as at once.
 	writeReverseControlFrame(t, dir, codec, "control_come_back_later_min", &ControlMessage{

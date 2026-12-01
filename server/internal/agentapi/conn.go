@@ -53,10 +53,12 @@ type AgentConn struct {
 	deviceUpdates updater.DeviceUpdateRepository
 	telemetry     ReadingWriter
 	inventory     inventory.Repository
-	scheduler     *BackfillScheduler
-	alertRules    AlertRuleProvider
-	alertStore    AlertRecorder
-	ruleCatalog   *rules.Catalogue
+	// discovery is the server's line of inventory turns; nil when the server keeps none.
+	discovery   *discoveryLine
+	scheduler   *BackfillScheduler
+	alertRules  AlertRuleProvider
+	alertStore  AlertRecorder
+	ruleCatalog *rules.Catalogue
 	// wantedEventRules holds the event rules this customer still receives alerts from, read with the
 	// connection's ruleset. A nil map admits every event rule.
 	wantedEventRules map[string]struct{}
@@ -137,7 +139,10 @@ func (a *AgentConn) answersPing(wait time.Duration) bool {
 
 // markReleased records that the server has let this connection go, so sendControl refuses from
 // then on. Teardown calls it first, before the database writes that precede the close.
-func (a *AgentConn) markReleased() { a.released.Store(true) }
+func (a *AgentConn) markReleased() {
+	a.released.Store(true)
+	a.discovery.release(a)
+}
 
 // AgentMeta is a point-in-time snapshot of an agent's registration metadata, so the API layer reads
 // the fields the update-eligibility filter needs without depending on *AgentConn.
@@ -357,6 +362,9 @@ func (a *AgentConn) handleControl(ctx context.Context) error {
 		return a.handleAgentMetricWindow(ctx, msg, len(payload))
 	case protocol.MsgDiscoveryReport:
 		return a.handleDiscoveryReport(ctx, msg, len(payload))
+	case protocol.MsgRequestDiscoverySlot:
+		a.handleRequestDiscoverySlot()
+		return nil
 	case protocol.MsgHealthWindowResponse:
 		return a.handleHealthWindowResponse(ctx, msg, len(payload))
 	case protocol.MsgRequestBackfillSlot:
@@ -428,6 +436,7 @@ func isWritePathMessage(t protocol.ControlMessageType) bool {
 		protocol.MsgAgentHealthSummary,
 		protocol.MsgAgentMetricWindow,
 		protocol.MsgDiscoveryReport,
+		protocol.MsgRequestDiscoverySlot,
 		protocol.MsgHealthWindowResponse,
 		protocol.MsgRequestBackfillSlot,
 		protocol.MsgMetricBackfillBatch,

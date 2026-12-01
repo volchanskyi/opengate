@@ -691,10 +691,16 @@ carries. It reads, in order:
   arrivals, the harness answering session requests (`-relay-sessions`) and k6
   driving the browser side. The harness reads each `LiveWindowStored` and
   re-send request as an agent does, and records when the last gap was stored and
-  how each batch was answered. The live promise is read from the server's own
-  receipt-to-acceptance figure
-  ([`opengate_ingest_acceptance_seconds`](../architecture/Metrics-Reference.md#telemetry-ingest)),
-  a reading not stored counting as a miss.
+  how each batch was answered. The live promise is read from the machines: each
+  window carries the second it was due to leave, one the harness was late for goes
+  in order with its own second, and a window counts on time when its
+  `LiveWindowStored` comes back within 5 s of that second; a window whose answer
+  never came while the machine listened is a miss
+  ([`live_from_machine.go`](../../server/tests/loadtest/live_from_machine.go)). The
+  server's own receipt-to-acceptance figure
+  ([`opengate_ingest_acceptance_seconds`](../architecture/Metrics-Reference.md#telemetry-ingest))
+  is kept beside it in the bundle, since it starts counting only once a reading is
+  read.
 - **The runner's processor** — a fixed minute of hashing and compression at a
   quarter processor ([`cpu-benchmark.sh`](../../scripts/cpu-benchmark.sh)),
   beside the processor model the runner reports, so a night on different
@@ -737,11 +743,16 @@ technicians open a connected machine's log page at the return's steady rate
 ([`log-pages.js`](../../load/k6/scenarios/log-pages.js)), the return being the
 phase the technicians' times are read over; every page is owed, and the slowest
 page shown and the count shown are its limits, beside every machine online and
-live readings within 5 s. The safety case: every machine then sends one
-package inventory padded to the server's message ceiling at once, as a fleet-wide
-reinstall has every machine send its inventory
-([`inventory_burst.go`](../../server/tests/loadtest/inventory_burst.go)); the
-inventories sent and the server's count of those it stored
+live readings within 5 s. The technicians opening log pages are administrators,
+since only an administrator reads a machine's raw log: before the walk the
+fixture's administrator adds each to the administrators' group and it signs in
+again ([`session.js`](../../load/k6/lib/session.js)). The safety case: every machine
+then has one package inventory padded to the server's message ceiling to send, as a
+fleet-wide reinstall has every machine send its inventory, and sends it in turn as an
+agent does: it asks, waits out each deferral, sends on the grant and sends again
+when told to ([`inventory_turn.go`](../../server/tests/loadtest/inventory_turn.go));
+the harness prints the turns granted, deferred and sent again, and how many machines'
+last answer was stored. The inventories sent and the server's count of those it stored
 ([`opengate_inventory_reports_stored_total`](../architecture/Metrics-Reference.md#telemetry-ingest))
 are read over the phase, which is the recovery the case is judged on, and no
 machine may drop. The harness asks the server's count at a fixed interval through

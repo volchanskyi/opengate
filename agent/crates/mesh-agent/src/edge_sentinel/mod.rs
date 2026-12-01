@@ -7,9 +7,11 @@ use std::time::Duration;
 use tracing::{debug, info, warn};
 
 use crate::clock::unix_now;
+use crate::discovery_turns::{changed_list, ChangedList, CheckNow};
 use crate::event_watch::EventCoverage;
 use crate::stop::Stop;
 use mesh_agent_core::alerts::AlertSink;
+use mesh_agent_core::discovery::DiscoveryProfile;
 use mesh_agent_core::maintenance::MaintenanceGate;
 use mesh_agent_core::ml::host_metric_stream::HostMetricWindower;
 use mesh_agent_core::ml::store_sink::LocalStoreSink;
@@ -51,10 +53,12 @@ impl LoadSignal {
 /// and lists services.
 const DISCOVERY_INTERVAL: Duration = Duration::from_secs(1800);
 
-/// Spawns the discovery task, which sends a bounded `DiscoveryReport` over `sink` whenever
-/// the host profile changes and drops it when the channel is full.
+/// Spawns the discovery task, which queues a `DiscoveryReport` over `sink` when the profile differs
+/// from the list `store` says the server holds, or with no store from the last list queued.
 pub(crate) fn spawn_discovery(
-    sink: SyncSender<ControlMessage>,
+    sink: SyncSender<ChangedList>,
+    store: Option<SharedSink>,
+    check: CheckNow,
     maintenance: MaintenanceGate,
     stop: Stop,
 ) -> tokio::task::JoinHandle<()> {
@@ -63,7 +67,7 @@ pub(crate) fn spawn_discovery(
         while !stop.requested() {
             // Maintenance skips the sweep because services and ports churn as the admin works.
             if maintenance.in_maintenance() {
-                stop.sleep_blocking(DISCOVERY_INTERVAL);
+                check.sleep(DISCOVERY_INTERVAL);
                 continue;
             }
             let profile = mesh_agent_core::discovery::collect_profile(&stop);
@@ -71,24 +75,39 @@ pub(crate) fn spawn_discovery(
             if stop.requested() {
                 break;
             }
-            let fingerprint = profile.fingerprint();
-            if last_fingerprint != Some(fingerprint) {
-                last_fingerprint = Some(fingerprint);
-                debug!(
-                    ports = profile.ports.len(),
-                    services = profile.services.len(),
-                    db_engines = profile.db_engines.len(),
-                    containers = profile.containers.len(),
-                    packages = profile.packages.len(),
-                    truncated = profile.truncated,
-                    "edge-sentinel discovery report"
-                );
-                if sink.try_send(profile.into_report(unix_now())).is_err() {
+            let list = match &store {
+                Some(store) => changed_list(store, profile, unix_now()),
+                None => changed_since(&mut last_fingerprint, profile),
+            };
+            if let Some(list) = list {
+                if sink.try_send(list).is_err() {
                     debug!("discovery report dropped: telemetry channel full");
                 }
             }
-            stop.sleep_blocking(DISCOVERY_INTERVAL);
+            check.sleep(DISCOVERY_INTERVAL);
         }
+    })
+}
+
+/// The list an agent with no store sends: the profile whenever it differs from the last one.
+fn changed_since(last: &mut Option<u64>, profile: DiscoveryProfile) -> Option<ChangedList> {
+    let fingerprint = profile.fingerprint();
+    if *last == Some(fingerprint) {
+        return None;
+    }
+    *last = Some(fingerprint);
+    debug!(
+        ports = profile.ports.len(),
+        services = profile.services.len(),
+        db_engines = profile.db_engines.len(),
+        containers = profile.containers.len(),
+        packages = profile.packages.len(),
+        truncated = profile.truncated,
+        "edge-sentinel discovery report"
+    );
+    Some(ChangedList {
+        fingerprint,
+        report: profile.into_report(unix_now()),
     })
 }
 

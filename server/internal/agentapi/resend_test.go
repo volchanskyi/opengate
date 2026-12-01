@@ -63,7 +63,7 @@ func TestAStoreRestartAsksEveryMachineThatReadsTheRequestToSendAgain(t *testing.
 		asked := resends(t, stream)
 		require.Len(t, asked, 1, "each machine is asked once")
 		assert.Equal(t, since.Unix(), asked[0].SinceTS, "from thirty seconds before the restart's last read")
-		retries = append(retries, asked[0].RetryAfter)
+		retries = append(retries, asked[0].RetryAfterSecs)
 	}
 	assert.Empty(t, resends(t, oldBuild), "a machine on an old build is never sent a re-send request")
 	for _, retry := range retries {

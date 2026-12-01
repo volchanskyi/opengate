@@ -56,6 +56,9 @@ const (
 	CapLiveConfirmations AgentCapability = "LiveConfirmations"
 	// CapResendRequests says the agent reads a DeferBackfill SinceTS as a request to send again.
 	CapResendRequests AgentCapability = "ResendRequests"
+	// CapDiscoveryTurns says the agent asks for a turn before each changed inventory and reads
+	// GrantDiscovery, DeferDiscovery, DiscoveryStored and ResendDiscovery.
+	CapDiscoveryTurns AgentCapability = "DiscoveryTurns"
 )
 
 // DeviceStatus represents the current connection state of a device.

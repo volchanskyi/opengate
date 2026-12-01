@@ -128,7 +128,7 @@ async fn a_granted_backfill_drains_at_the_granted_pace_and_a_deferred_one_asks_a
     .await;
 
     conn.send(ControlMessage::DeferBackfill {
-        retry_after: 2,
+        retry_after_secs: 2,
         since_ts: 0,
     })
     .await;
@@ -181,7 +181,7 @@ async fn a_live_minute_the_server_stored_is_left_out_of_catch_up() {
     conn.send(ControlMessage::LiveWindowStored { ts: stored })
         .await;
     conn.send(ControlMessage::DeferBackfill {
-        retry_after: 1,
+        retry_after_secs: 1,
         since_ts: 0,
     })
     .await;

@@ -63,13 +63,11 @@ rows_from() {
          | $base + {scenario: "inventory", phase: .name,
                     inventory_sent: .inventory_sent, inventory_stored: .inventory_stored,
                     inventory_all_seconds: .inventory_stored_all_seconds}),
-        # The catch-up promises: live readings within 5 s by the count the server keeps, a reading never
-        # stored a miss, and every machine caught up by when.
-        (if .live_acceptance == null then empty
+        # The catch-up promises: live readings within 5 s as the machines saw their answers, a window
+        # never answered a miss; and every machine caught up by when.
+        (if .live_acceptance == null and .live_from_machine == null then empty
          else ($base + {source: "catchup", scenario: "live", phase: "drain",
-                        within_5s_share: (if (.live_acceptance.received // 0) > 0
-                          then .live_acceptance.within_five_seconds / .live_acceptance.received
-                          else 0 end)})
+                        within_5s_share: (share(.live_from_machine.within_five_seconds; .live_from_machine.sent) // 0)})
          end),
         (if .catch_up == null then empty
          else ($base + {source: "catchup", scenario: "gaps", phase: "drain",

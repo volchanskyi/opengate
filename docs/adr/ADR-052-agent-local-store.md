@@ -83,6 +83,17 @@ once-a-second recorder never waits on a catch-up read. Prometheus remote write,
 Vector's disk buffer and the OpenTelemetry Collector's disk queue carry on from a
 saved position the same way; none reads its backlog to count it.
 
+**The machine keeps the fingerprint of the last software list the server
+stored.** The store's `meta` table holds it beside the format version
+([`store/mod.rs`](../../agent/crates/edge-tsdb/src/store/mod.rs)), written when the
+server answers `DiscoveryStored` and cleared when it answers `ResendDiscovery`, each
+save forced to disk. Every check of the machine compares its list with that value
+alone, so a reboot, a crash or an agent update with nothing changed sends no list
+([ADR-044](ADR-044-telemetry-ingest.md)). The value is FNV-1a over the list written
+out byte by byte, not Rust's built-in hash, whose output its documentation leaves
+free to change between releases; Cargo keeps its saved fingerprints off the
+built-in hash for the same reason.
+
 **The cap is on logical bytes and eviction is coarsest-first.** When the store
 is full, the oldest raw seconds go before the rollups do — the shape of last
 month matters more than the exact second.

@@ -78,7 +78,7 @@ func TestACatchUpBatchWithoutAGrantStoresNothing(t *testing.T) {
 	assert.Zero(t, writer.count.Load(), "nothing is queued for a machine without permission")
 	reply := answeredOnce(t, ac, buf)
 	assert.Equal(t, protocol.MsgDeferBackfill, reply.Type)
-	assert.Positive(t, reply.RetryAfter)
+	assert.Positive(t, reply.RetryAfterSecs)
 	assert.InDelta(t, 1, promtestutil.ToFloat64(m.EdgeBackfillAnswersTotal.WithLabelValues("deferred_no_grant")), 0)
 }
 

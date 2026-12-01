@@ -19,8 +19,8 @@ use crate::confirmed::ConfirmedRanges;
 use blocks::deflate_cold_blocks;
 use blocks::{
     evict_blocks, map_durability, read_stored_version, read_tier, read_tier_span, scan_logical,
-    upgrade_format, write_all, BlockTable, Cand, OpenSeries, CONFIRMED, CURRENT_FORMAT, CURSOR, T0,
-    T0_BLOCK_SAMPLES, T1, T2,
+    upgrade_format, write_all, BlockTable, Cand, OpenSeries, CONFIRMED, CURRENT_FORMAT, CURSOR,
+    META, META_DISCOVERY, T0, T0_BLOCK_SAMPLES, T1, T2,
 };
 use raw::{read_raw, T0_BY_END, T0_SPAN};
 
@@ -246,6 +246,36 @@ impl LocalTsdb {
             for &(start, end) in ranges.spans() {
                 t.insert(start, end).map_err(blocks::re)?;
             }
+        }
+        wt.commit().map_err(blocks::re)?;
+        Ok(())
+    }
+
+    /// The fingerprint of the last inventory the server confirmed it stores, or `None`.
+    pub fn discovery_fingerprint(&self) -> Result<Option<u64>> {
+        let rt = self.db.begin_read().map_err(blocks::re)?;
+        match rt.open_table(META) {
+            Ok(t) => Ok(t
+                .get(META_DISCOVERY)
+                .map_err(blocks::re)?
+                .map(|g| g.value())),
+            Err(redb::TableError::TableDoesNotExist(_)) => Ok(None),
+            Err(e) => Err(blocks::re(e)),
+        }
+    }
+
+    /// Records the fingerprint of the inventory the server confirmed it stores, or clears it,
+    /// flushed to disk so a crash keeps it.
+    pub fn save_discovery_fingerprint(&mut self, fingerprint: Option<u64>) -> Result<()> {
+        let mut wt = self.db.begin_write().map_err(blocks::re)?;
+        wt.set_durability(map_durability(Durability::Full))
+            .map_err(blocks::re)?;
+        {
+            let mut meta = wt.open_table(META).map_err(blocks::re)?;
+            match fingerprint {
+                Some(f) => meta.insert(META_DISCOVERY, &f).map_err(blocks::re)?,
+                None => meta.remove(META_DISCOVERY).map_err(blocks::re)?,
+            };
         }
         wt.commit().map_err(blocks::re)?;
         Ok(())

@@ -78,8 +78,8 @@ func TestFourthRenewalIn24hRefusedWithRetryAfter(t *testing.T) {
 
 	reply := renew(t, o.conn, o.id)
 	assert.Equal(t, refusedRateLimited, reply.Reason)
-	assert.Greater(t, reply.RetryAfter, uint32(0))
-	assert.LessOrEqual(t, reply.RetryAfter, uint32(86400))
+	assert.Greater(t, reply.RetryAfterSecs, uint32(0))
+	assert.LessOrEqual(t, reply.RetryAfterSecs, uint32(86400))
 
 	o.env.clock.Advance(22 * time.Hour)
 	again := online(t, o.env, o.machine)

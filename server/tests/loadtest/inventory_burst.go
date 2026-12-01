@@ -53,6 +53,7 @@ type inventoryCall struct {
 	epoch   int
 	payload []byte
 	sent    atomic.Int64
+	turns   turnTally
 }
 
 // call asks every held machine for one inventory of size bytes.
@@ -62,6 +63,7 @@ func (c *inventoryCall) call(size int) {
 	defer c.mu.Unlock()
 	c.epoch++
 	c.payload = payload
+	c.turns.settled.Store(0)
 }
 
 // due is the payload of a call the machine that answered seen has not answered, and its epoch.
@@ -88,6 +90,8 @@ type InventoryBurst struct {
 	Call   func(bytes int)
 	Sent   func() int64
 	Stored func() (int64, bool)
+	// Turns is the fleet's inventory turns in one line, printed as the phase closes.
+	Turns func(machines int64) string
 }
 
 // inventoryWatchEvery is how often a phase asks the server how many inventories it has stored.
@@ -168,6 +172,9 @@ func (w *inventoryWatch) close() (sent, stored *int64, allSeconds *float64) {
 	if w == nil {
 		return nil, nil, nil
 	}
+	if w.burst.Turns != nil {
+		fmt.Println(w.burst.Turns(w.machines))
+	}
 	sentCount := w.burst.Sent() - w.sentBefore
 	storedAfter, closed := w.burst.Stored()
 	if !w.opened || !closed {
@@ -197,7 +204,7 @@ func parseInventoriesStored(page string) (int64, bool) {
 // NewInventoryBurst answers a phase's call through the fleet's shared call and reads the server's
 // count off metricsURL; no address leaves the count unread.
 func NewInventoryBurst(call *inventoryCall, metricsURL string) InventoryBurst {
-	burst := InventoryBurst{Call: call.call, Sent: call.sentCount}
+	burst := InventoryBurst{Call: call.call, Sent: call.sentCount, Turns: call.turnTally}
 	if metricsURL != "" {
 		burst.Stored = func() (int64, bool) {
 			page, err := fetchExpositionPage(metricsURL)

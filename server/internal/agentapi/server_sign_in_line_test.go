@@ -89,7 +89,7 @@ func TestASignInPastAFullLineIsToldToComeBackLater(t *testing.T) {
 
 	answer := readControl(t, third)
 	assert.Equal(t, protocol.MsgComeBackLater, answer.Type)
-	assert.LessOrEqual(t, answer.RetryAfter, uint32(comeBackWithinSeconds))
+	assert.LessOrEqual(t, answer.RetryAfterSecs, uint32(comeBackWithinSeconds))
 	assert.Equal(t, quic.ApplicationErrorCode(protocol.CloseBye), closedWithin(t, conn, signInCloseWait))
 	assert.InDelta(t, 1, testutil.ToFloat64(m.SignInsTurnedAwayTotal), 0)
 	assert.Nil(t, env.srv.GetAgent(protocol.DeviceID(thirdID)), "a machine turned away is held nowhere")

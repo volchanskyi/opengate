@@ -128,7 +128,7 @@ func (m *ControlMessage) controlFieldPresence() [controlFieldCount]bool {
 	present[20] = m.DeviceHourlyCeiling != 0
 	present[21] = m.Rate != 0
 	present[22] = m.Deadline != 0
-	present[23] = m.RetryAfter != 0
+	present[23] = m.RetryAfterSecs != 0
 	present[24] = m.Tier != ""
 	present[25] = len(m.BackfillSamples) != 0
 	present[26] = m.Cursor != 0
@@ -296,7 +296,7 @@ func (m *ControlMessage) encodeTelemetryField(enc *msgpack.Encoder, i int) error
 	case 22:
 		return putInt64(enc, "deadline", m.Deadline)
 	case 23:
-		return putUint32(enc, "retry_after", m.RetryAfter)
+		return putUint32(enc, "retry_after_secs", m.RetryAfterSecs)
 	case 24:
 		return putString(enc, "tier", string(m.Tier))
 	case 25:

@@ -46,6 +46,14 @@ var reverseGoldenByInlineWrite = map[string][]string{
 	},
 	"answerAlert":       {"go_control_alert_answer.bin"},
 	"confirmLiveWindow": {"go_control_live_window_stored.bin"},
+	"handleRequestDiscoverySlot": {
+		"go_control_grant_discovery.bin",
+		"go_control_defer_discovery.bin",
+	},
+	"answerDiscovery": {
+		"go_control_discovery_stored.bin",
+		"go_control_resend_discovery.bin",
+	},
 }
 
 func goldenDir() string {

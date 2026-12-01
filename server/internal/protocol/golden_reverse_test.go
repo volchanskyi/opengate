@@ -236,14 +236,14 @@ func TestGenerateReverseGoldens(t *testing.T) {
 	})
 
 	writeReverseControlFrame(t, dir, codec, "control_defer_backfill", &ControlMessage{
-		Type:       MsgDeferBackfill,
-		RetryAfter: 30,
+		Type:           MsgDeferBackfill,
+		RetryAfterSecs: 30,
 	})
 
 	writeReverseControlFrame(t, dir, codec, "control_defer_backfill_since", &ControlMessage{
-		Type:       MsgDeferBackfill,
-		RetryAfter: 17,
-		SinceTS:    1_699_999_970,
+		Type:           MsgDeferBackfill,
+		RetryAfterSecs: 17,
+		SinceTS:        1_699_999_970,
 	})
 
 	writeReverseControlFrame(t, dir, codec, "control_live_window_stored", &ControlMessage{

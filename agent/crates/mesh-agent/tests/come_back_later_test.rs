@@ -20,7 +20,9 @@ async fn a_machine_told_to_come_back_later_dials_again_after_the_wait() {
     first.expect_register().await;
     let told = Instant::now();
     first
-        .send(ControlMessage::ComeBackLater { retry_after: 3 })
+        .send(ControlMessage::ComeBackLater {
+            retry_after_secs: 3,
+        })
         .await;
     first.closed().await;
     assert!(

@@ -133,7 +133,7 @@ func TestEachMachineSaysHowItsCatchUpEnded(t *testing.T) {
 			opts: loadOptions{backfillBatches: 2}, broken: true, want: &CatchUpEndings{ConnectionEnded: 1}},
 		{name: "a run that ends while a machine waits is the machine's ending",
 			from: func(t *testing.T, c *protocol.Codec) *bytes.Buffer {
-				return replies(t, c, grantReply, &protocol.ControlMessage{Type: protocol.MsgDeferBackfill, RetryAfter: 30})
+				return replies(t, c, grantReply, &protocol.ControlMessage{Type: protocol.MsgDeferBackfill, RetryAfterSecs: 30})
 			},
 			opts: loadOptions{retryDeferred: true}, runOver: true, want: &CatchUpEndings{RunEnded: 1}},
 	}

@@ -67,6 +67,14 @@ const (
 	// Auto-discovery inventory report.
 	MsgDiscoveryReport ControlMessageType = "DiscoveryReport"
 
+	// The inventory turn of a machine advertising CapDiscoveryTurns: it asks before sending a
+	// changed inventory, is granted or deferred RetryAfterSecs, and hears whether it was stored.
+	MsgRequestDiscoverySlot ControlMessageType = "RequestDiscoverySlot"
+	MsgGrantDiscovery       ControlMessageType = "GrantDiscovery"
+	MsgDeferDiscovery       ControlMessageType = "DeferDiscovery"
+	MsgDiscoveryStored      ControlMessageType = "DiscoveryStored"
+	MsgResendDiscovery      ControlMessageType = "ResendDiscovery"
+
 	// Server-to-agent threshold-alert ruleset push.
 	MsgPushAlertRules ControlMessageType = "PushAlertRules"
 
@@ -79,7 +87,7 @@ const (
 	MsgAgentAlert ControlMessageType = "AgentAlert"
 
 	// MsgComeBackLater answers a sign-in the server's line has no room for: the machine hangs up
-	// and dials again after RetryAfter seconds.
+	// and dials again after RetryAfterSecs seconds.
 	MsgComeBackLater ControlMessageType = "ComeBackLater"
 
 	// MsgLiveWindowStored tells a machine advertising CapLiveConfirmations that the live window
@@ -216,7 +224,7 @@ type ControlMessage struct {
 	// Reconnect-backfill scheduler and tiered replay.
 	Rate            uint32           `msgpack:"rate,omitempty"`
 	Deadline        int64            `msgpack:"deadline,omitempty"`
-	RetryAfter      uint32           `msgpack:"retry_after,omitempty"`
+	RetryAfterSecs  uint32           `msgpack:"retry_after_secs,omitempty"`
 	Tier            BackfillTier     `msgpack:"tier,omitempty"`
 	BackfillSamples []BackfillSample `msgpack:"samples,omitempty"`
 	Cursor          int64            `msgpack:"cursor,omitempty"`

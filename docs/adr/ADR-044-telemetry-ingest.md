@@ -127,6 +127,47 @@ windows fit beside the connections themselves. Quinn's transport documentation
 sizes its windows by the same rule: every connection at its full window fits in
 memory.
 
+**Inventories are sent in turns, and each is answered.** A machine with a changed
+software list asks first; the server lets a few connections send at once and tells
+the rest to ask again after a random whole number of seconds from one to thirty, the
+sign-in line's draw
+([`discovery_line.go`](../../server/internal/agentapi/discovery_line.go)). A place is
+held from the grant until the store answers or the connection leaves, so a machine
+that reconnects neither inherits a place nor strands one. A place whose list has not
+arrived 60 s after its grant, the catch-up grant's lifetime, goes to the next machine
+to ask, so a machine that stalls after its grant holds back no other; its late list
+holds no place. A place whose list arrived is held through the store. The list is
+stored under a limit of its own, longer than the two seconds an alert's write gets,
+and answered stored, or send again when the store failed, ran past its limit or found
+no free write slot, or when the machine sent without a place
+([`conn_discovery.go`](../../server/internal/agentapi/conn_discovery.go)). A machine
+that takes turns signing in whose device holds no list is asked for it. With every
+list sent at once, each frame reserved its length from the reading allowance, which
+serves readers in arrival order, so 4,000 inventories of 1 MiB kept every live
+reading unread for twelve minutes on the workstation rehearsal. A capped wait would
+send most of a waiting fleet back together; a random one spreads it, as in Amazon's
+"Exponential Backoff And Jitter". A random start on the machine, Tactical RMM's way,
+was not taken: it spreads a fleet's start, and leaves a server that is behind with no
+say. Machines without the capability send as before and are answered nothing.
+
+**How many lists are stored at once is measured.** The count of places in
+[`discovery_line.go`](../../server/internal/agentapi/discovery_line.go) is the one whose
+run stored the most lists a second among the runs keeping 99% or more of live windows
+on time counted from the machine; a tie takes the smaller count, and with no run at
+99% it is one. The runs were the workstation rehearsal of the burst profile at
+production's limits, 4,000 machines each sending a list of about 1 MiB, the server
+rebuilt for each count, on 2026-11-30:
+
+| Places | Lists stored | Last stored at | Lists a second | Live windows on time |
+|---|---|---|---|---|
+| 1 | 4,000 of 4,000 | 1,200 s | 3.33 | 161,179 of 161,798, 99.62% |
+| 2 | 4,000 of 4,000 | 810 s | 4.94 | 161,590 of 162,165, 99.65% |
+| 4 | 4,000 of 4,000 | 765 s | 5.23 | 161,595 of 162,196, 99.63% |
+| 8 | 4,000 of 4,000 | 805 s | 4.97 | 161,543 of 162,161, 99.62% |
+
+Every count kept live readings on time, so four places, the fastest, is the count;
+eight stored more slowly than four.
+
 **Erasure wins over a write in flight.** A write is registered, then its machine
 checked against the deny-list, just before the request goes out; the erasure job
 writes the deny-list entry, then waits for every write registered before it, and
@@ -157,7 +198,12 @@ The promise the
 readings in the store within 5 seconds during any catch-up, and 4,000 machines,
 one server's ceiling ([ADR-131](./ADR-131-sign-in-line.md)), back from an hour's
 outage all filled within 15 minutes — is a property of this
-path, measured from the server's own receipt-to-acceptance figure.
+path, measured from the machines: a window counts on time when its
+`LiveWindowStored` comes back within 5 seconds of the second it was due to leave
+([`live_from_machine.go`](../../server/tests/loadtest/live_from_machine.go)). The
+server's own receipt-to-acceptance figure sits beside it in the run's bundle; it
+starts counting only once a reading is read, so a reading parked unread behind
+other traffic never shows in it.
 
 Drops are counted by reason and charted, so a regression here is visible rather
 than absorbed; the monitoring stack raises no alert on a product reading. The

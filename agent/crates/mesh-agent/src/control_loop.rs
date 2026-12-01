@@ -10,6 +10,7 @@ use anyhow::Result;
 use tracing::{debug, error, info, warn};
 
 use crate::client_tls::{self, ClientTls, ConnectFailure, Connected, Link};
+use crate::discovery_turns::{Discovery, DiscoveryTurns};
 use crate::lifecycle::{self, Next, Paths, Verdict};
 use crate::requests::{self, Replies, Requests, UpdateOrder, UpdateOutcome};
 use crate::{backfill_loop, cert_renewal, edge_sentinel, handshake, retro_job, EXIT_CODE_RESTART};
@@ -24,7 +25,6 @@ type Control = mesh_agent_core::AgentConnection<
 pub(crate) struct Telemetry {
     pub(crate) health_rx: std::sync::mpsc::Receiver<ControlMessage>,
     pub(crate) host_metric_rx: std::sync::mpsc::Receiver<ControlMessage>,
-    pub(crate) discovery_rx: std::sync::mpsc::Receiver<ControlMessage>,
 }
 
 /// State shared with the background tasks that the control loop installs into.
@@ -83,6 +83,7 @@ pub(crate) struct Agent {
     pub(crate) update_config: Option<Arc<mesh_agent_core::UpdateConfig>>,
     pub(crate) pending_update: Option<PendingUpdate>,
     pub(crate) telemetry: Telemetry,
+    pub(crate) discovery: Discovery,
     pub(crate) shared: Shared,
     pub(crate) backfill: Option<backfill_loop::BackfillCoordinator>,
     pub(crate) renewal: cert_renewal::Renewal,
@@ -231,8 +232,9 @@ pub(crate) async fn run(mut agent: Agent, mut sigterm: tokio::signal::unix::Sign
 
 /// The server's wait in seconds plus up to a second of jitter, so the machines it gave one second
 /// spread across it.
-fn come_back_wait(retry_after: u32, rng: &mut impl rand::RngExt) -> Duration {
-    Duration::from_secs(u64::from(retry_after)) + Duration::from_millis(rng.random_range(0..1000))
+fn come_back_wait(retry_after_secs: u32, rng: &mut impl rand::RngExt) -> Duration {
+    Duration::from_secs(u64::from(retry_after_secs))
+        + Duration::from_millis(rng.random_range(0..1000))
 }
 
 /// What a dropped connection's close code leaves the loop to do.
@@ -447,6 +449,8 @@ impl Agent {
         let mut bf_send_at: Option<tokio::time::Instant> = None;
         let mut bf_retry_at: Option<tokio::time::Instant> = None;
         self.shared.begin_session();
+        self.move_discovery_turn(&mut control, DiscoveryTurns::begin_session)
+            .await;
         if let Some(bf) = self.backfill.as_mut() {
             if let Some(msg) = bf.start_session().await {
                 match control.send_control(msg).await {
@@ -471,6 +475,11 @@ impl Agent {
                 .backfill
                 .as_ref()
                 .and_then(backfill_loop::BackfillCoordinator::turn_deadline);
+            let discovery_ask_at = self
+                .discovery
+                .turns
+                .as_ref()
+                .and_then(DiscoveryTurns::ask_at);
             tokio::select! {
                 biased;
                 _ = tokio::signal::ctrl_c() => {
@@ -488,6 +497,15 @@ impl Agent {
                         .is_some_and(backfill_loop::BackfillCoordinator::is_draining);
                     let sink = &self.shared.alert_sink;
                     if !send_heartbeat(&mut control, &self.telemetry, draining, sink).await {
+                        break;
+                    }
+                    if !send_each(&mut control, self.discovery.drain()).await {
+                        break;
+                    }
+                }
+                _ = sleep_until_opt(discovery_ask_at) => {
+                    let flow = self.move_discovery_turn(&mut control, DiscoveryTurns::on_ask_due).await;
+                    if matches!(flow, Flow::Reconnect) {
                         break;
                     }
                 }
@@ -640,19 +658,19 @@ impl Agent {
             }
             ControlMessage::CertificateRefused {
                 reason,
-                retry_after,
+                retry_after_secs,
             } => {
                 warn!(
                     reason,
-                    retry_after, "the server refused the certificate renewal"
+                    retry_after_secs, "the server refused the certificate renewal"
                 );
                 self.renewal.refused();
                 Flow::Continue
             }
-            ControlMessage::ComeBackLater { retry_after } => {
-                let wait = come_back_wait(retry_after, &mut rand::rng());
+            ControlMessage::ComeBackLater { retry_after_secs } => {
+                let wait = come_back_wait(retry_after_secs, &mut rand::rng());
                 info!(
-                    retry_after,
+                    retry_after_secs,
                     wait_ms = wait.as_millis(),
                     "the server asked this machine to come back later"
                 );
@@ -693,8 +711,36 @@ impl Agent {
                 self.shared.on_alert_answer(&alert_id, reason);
                 Flow::Continue
             }
+            ControlMessage::GrantDiscovery => {
+                self.move_discovery_turn(control, DiscoveryTurns::on_grant)
+                    .await
+            }
+            ControlMessage::DeferDiscovery { retry_after_secs } => {
+                if let Some(turns) = self.discovery.turns.as_mut() {
+                    turns.on_defer(retry_after_secs, tokio::time::Instant::now());
+                }
+                Flow::Continue
+            }
+            ControlMessage::DiscoveryStored => {
+                self.move_discovery_turn(control, DiscoveryTurns::on_stored)
+                    .await
+            }
+            ControlMessage::ResendDiscovery => {
+                self.move_discovery_turn(control, DiscoveryTurns::on_resend)
+                    .await
+            }
             other => self.dispatch_request(control, state, other).await,
         }
+    }
+
+    /// Moves the inventory turn on by `step` and sends what it answers.
+    async fn move_discovery_turn(
+        &mut self,
+        control: &mut Control,
+        step: fn(&mut DiscoveryTurns) -> Option<ControlMessage>,
+    ) -> Flow {
+        let next = self.discovery.turns.as_mut().and_then(step);
+        answer_now(control, next).await
     }
 
     /// Checks, saves and starts using a renewed certificate, then tells the server it is installed;
@@ -830,16 +876,16 @@ impl Agent {
                 }
             }
             ControlMessage::DeferBackfill {
-                retry_after,
+                retry_after_secs,
                 since_ts,
             } => {
                 let delay = if since_ts == 0 {
-                    bf.on_defer(retry_after)
+                    bf.on_defer(retry_after_secs)
                 } else {
-                    bf.on_resend_request(since_ts, retry_after).await
+                    bf.on_resend_request(since_ts, retry_after_secs).await
                 };
                 debug!(
-                    retry_after,
+                    retry_after_secs,
                     since_ts,
                     delay_s = delay.as_secs(),
                     "backfill: deferred"
@@ -939,10 +985,8 @@ async fn send_heartbeat<S: mesh_agent_core::ControlStream>(
     }
 
     // Draining into a Vec first keeps every receiver out of the send await.
-    let t = telemetry;
-    let mut windows: Vec<ControlMessage> =
-        std::iter::from_fn(|| t.discovery_rx.try_recv().ok()).collect();
-    windows.extend(std::iter::from_fn(|| t.health_rx.try_recv().ok()));
+    let windows: Vec<ControlMessage> =
+        std::iter::from_fn(|| telemetry.health_rx.try_recv().ok()).collect();
     for window in windows {
         if let Err(e) = control.send_control(window).await {
             warn!(error = %e, "telemetry send failed, will reconnect");
@@ -952,6 +996,20 @@ async fn send_heartbeat<S: mesh_agent_core::ControlStream>(
 
     // Alerts go last: a failed telemetry send leaves them queued in the sink.
     crate::send_queued_alerts(control, sink).await
+}
+
+/// Sends each message in turn; returns whether the connection is still usable.
+async fn send_each<S: mesh_agent_core::ControlStream>(
+    control: &mut mesh_agent_core::AgentConnection<S>,
+    msgs: impl IntoIterator<Item = ControlMessage>,
+) -> bool {
+    for msg in msgs {
+        if let Err(e) = control.send_control(msg).await {
+            warn!(error = %e, "send failed, will reconnect");
+            return false;
+        }
+    }
+    true
 }
 
 /// Sends the live windows the sampler queued; returns whether the connection is still usable.
@@ -1050,6 +1108,33 @@ mod tests {
             installed_rules: retro_job::InstalledRules::default(),
             maintenance: mesh_agent_core::maintenance::MaintenanceGate::default(),
         }
+    }
+
+    type Pipe = mesh_agent_core::AgentConnection<
+        mesh_agent_core::AsyncControlStream<tokio::io::DuplexStream>,
+    >;
+
+    /// The agent's end and the server's end of one in-memory connection.
+    fn linked() -> (Pipe, Pipe) {
+        let (ours, theirs) = tokio::io::duplex(64 * 1024);
+        let end =
+            |s| mesh_agent_core::AgentConnection::new(mesh_agent_core::AsyncControlStream::new(s));
+        (end(ours), end(theirs))
+    }
+
+    /// The agent's telemetry queues, with the health sender and the host-metric sender.
+    fn telemetry() -> (
+        Telemetry,
+        std::sync::mpsc::Sender<ControlMessage>,
+        std::sync::mpsc::Sender<ControlMessage>,
+    ) {
+        let (health_tx, health_rx) = std::sync::mpsc::channel();
+        let (host_tx, host_metric_rx) = std::sync::mpsc::channel();
+        let queues = Telemetry {
+            health_rx,
+            host_metric_rx,
+        };
+        (queues, health_tx, host_tx)
     }
 
     fn raised(rule_id: &str) -> mesh_agent_core::alerts::EdgeAlert {
@@ -1156,19 +1241,8 @@ mod tests {
 
     #[tokio::test]
     async fn live_windows_go_out_on_their_own_and_not_with_the_heartbeat() {
-        let (ours, theirs) = tokio::io::duplex(64 * 1024);
-        let mut control =
-            mesh_agent_core::AgentConnection::new(mesh_agent_core::AsyncControlStream::new(ours));
-        let mut server =
-            mesh_agent_core::AgentConnection::new(mesh_agent_core::AsyncControlStream::new(theirs));
-        let (_health_tx, health_rx) = std::sync::mpsc::channel();
-        let (host_tx, host_metric_rx) = std::sync::mpsc::channel();
-        let (_discovery_tx, discovery_rx) = std::sync::mpsc::channel();
-        let telemetry = Telemetry {
-            health_rx,
-            host_metric_rx,
-            discovery_rx,
-        };
+        let (mut control, mut server) = linked();
+        let (telemetry, _health_tx, host_tx) = telemetry();
         host_tx
             .send(ControlMessage::AgentMetricWindow {
                 ts: 1_763_000_040,
@@ -1198,19 +1272,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_heartbeat_carries_the_queued_telemetry_and_says_whether_the_link_still_works() {
-        let (ours, theirs) = tokio::io::duplex(64 * 1024);
-        let mut control =
-            mesh_agent_core::AgentConnection::new(mesh_agent_core::AsyncControlStream::new(ours));
-        let mut server =
-            mesh_agent_core::AgentConnection::new(mesh_agent_core::AsyncControlStream::new(theirs));
-        let (health_tx, health_rx) = std::sync::mpsc::channel();
-        let (_host_tx, host_metric_rx) = std::sync::mpsc::channel();
-        let (_discovery_tx, discovery_rx) = std::sync::mpsc::channel();
-        let telemetry = Telemetry {
-            health_rx,
-            host_metric_rx,
-            discovery_rx,
-        };
+        let (mut control, mut server) = linked();
+        let (telemetry, health_tx, _host_tx) = telemetry();
         health_tx
             .send(ControlMessage::CertificateInstalled)
             .unwrap();

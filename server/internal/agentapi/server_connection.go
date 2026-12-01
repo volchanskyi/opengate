@@ -65,6 +65,7 @@ func (s *AgentServer) accept(ctx context.Context, conn *quic.Conn) {
 		deviceUpdates: s.deviceUpdates,
 		telemetry:     s.telemetry,
 		inventory:     s.inventory,
+		discovery:     s.discovery,
 		scheduler:     s.scheduler,
 		alertRules:    s.alertRules,
 		alertStore:    s.alertStore,

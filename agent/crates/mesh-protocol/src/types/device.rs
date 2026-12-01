@@ -67,6 +67,9 @@ pub enum AgentCapability {
     LiveConfirmations,
     /// Gates a `DeferBackfill` carrying `since_ts`, which asks the agent to send history again.
     ResendRequests,
+    /// The agent asks for a turn before each changed inventory and reads the server's answer to
+    /// it: `GrantDiscovery`, `DeferDiscovery`, `DiscoveryStored` and `ResendDiscovery`.
+    DiscoveryTurns,
 }
 
 /// Current status of a device.

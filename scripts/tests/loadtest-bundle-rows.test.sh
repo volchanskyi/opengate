@@ -71,6 +71,7 @@ bundle_observing "$WORK/full.json" \
   target_retained_goroutines_per_operation 0 target_retained_bytes_per_operation 930
 # The full bundle carries every section a leg can write, so each kind of leg is cut from it.
 jq '.live_acceptance = {received: 360000, stored: 359900, within_five_seconds: 357120}
+  | .live_from_machine = {sent: 4000, confirmed: 3990, within_five_seconds: 3960}
   | .catch_up = {stored: 10000, deferred: 40, unanswered: 0, complete: 5000, last_stored_seconds: 812.5}
   | .store_probe = {oom_killed: false, quiet: {cpu_share: 0.01, memory_share: 0.09},
       one_sender: {duration_seconds: 900, catch_up: {readings_per_second: 246180}, live: {requests: 899, within_five_seconds: 899},
@@ -176,7 +177,7 @@ assert_eq "an untimed phase writes no fleet-online row" "0" \
   "$(jq '[.[] | select(.scenario == "online")] | length' <<<"$OUT")"
 assert_eq "the server's level is read over the measured phase" "38" \
   "$(jq -r '.[] | select(.source == "service" and .scenario == "server") | .cpu_percent' <<<"$OUT")"
-assert_eq "the share of live readings stored within 5 s is read off the server's count" "0.992" \
+assert_eq "the share of live readings on time is the machines' count of answers within 5 s" "0.99" \
   "$(jq -r '.[] | select(.scenario == "live") | .within_5s_share' <<<"$OUT")"
 assert_eq "so are the machines caught up" "5000" \
   "$(jq -r '.[] | select(.scenario == "gaps") | .machines_caught_up' <<<"$OUT")"

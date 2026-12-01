@@ -346,8 +346,8 @@ jobs:
               -target-description="$DESCRIPTION" \
               -enroll-url=http://127.0.0.1:8080 \
               -metrics-url=http://127.0.0.1:8081 \
-              -fixture-account=perf-admin@opengate-loadtest.invalid \
-              -fixture-password="$PERF_FIXTURE_PASSWORD" \
+              -fixture-account="$LOADTEST_ADMIN_EMAIL" \
+              -fixture-password="$LOADTEST_ADMIN_PASSWORD" \
               -fixture-bootstrap \
               -fixture-seed=1 \
               -relay-sessions \
@@ -369,8 +369,10 @@ jobs:
           # The technicians sign in before the walk, which waits for this file to say they did.
           LOADTEST_TECHNICIANS_READY: /tmp/perf-technicians.ready
           K6_BIN: /tmp/k6
-          # The stack is per-run and reachable only from the runner; the password is generated per run.
-          PERF_FIXTURE_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-Perf!
+          # The fixture's administrator, who also promotes the log-page technicians. The stack is
+          # per-run and reachable only from the runner; the password is generated per run.
+          LOADTEST_ADMIN_EMAIL: perf-admin@opengate-loadtest.invalid
+          LOADTEST_ADMIN_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-Perf!
 
       # The technician numbers are timed by a separate generator and merged into the leg's bundle.
       - name: Fold the technician journeys into the leg

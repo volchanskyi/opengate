@@ -1,5 +1,6 @@
 //! One stop request shared by the background tasks, waking each from whichever sleep it is in.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -56,6 +57,36 @@ impl Stop {
             .wait_timeout_while(guard, duration, |requested| !*requested)
             .unwrap_or_else(PoisonError::into_inner);
         *guard
+    }
+
+    /// Blocks for `duration`, returning as soon as a stop is requested or `woken` is set and
+    /// [`Stop::nudge`] called; returns whether a stop was requested.
+    pub(crate) fn sleep_blocking_unless(&self, duration: Duration, woken: &AtomicBool) -> bool {
+        let guard = self
+            .0
+            .requested
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (guard, _) = self
+            .0
+            .wake
+            .wait_timeout_while(guard, duration, |requested| {
+                !*requested && !woken.load(Ordering::Acquire)
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        *guard
+    }
+
+    /// Wakes every blocking sleeper to read again what it waits on. The lock is taken first, so
+    /// a sleeper between its check and its wait still hears the call.
+    pub(crate) fn nudge(&self) {
+        drop(
+            self.0
+                .requested
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        self.0.wake.notify_all();
     }
 
     /// Resolves once a stop is requested.

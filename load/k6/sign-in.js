@@ -1,7 +1,7 @@
 // Signs in, before the walk, the technicians one scenario's run takes, and writes their accounts
 // to LOADTEST_TECHNICIANS_OUT, where that run reads them.
 import { phases, technicianRoster } from "./lib/profile.js";
-import { registerTechnicians } from "./lib/session.js";
+import { promoteToAdministrators, registerTechnicians } from "./lib/session.js";
 
 const BASE_URL = __ENV.BASE_URL || "http://localhost:8080";
 
@@ -12,6 +12,17 @@ if (!OUT) {
   throw new Error("LOADTEST_TECHNICIANS_OUT is unset: the accounts would be signed in for nobody");
 }
 
+// The log-page technicians read raw logs, which administrators alone may, so the environment's
+// administrator adds them to the administrators' group before the walk.
+const ADMINISTRATORS = __ENV.LOADTEST_SCENARIO === "log-pages";
+const ADMIN = { email: __ENV.LOADTEST_ADMIN_EMAIL, password: __ENV.LOADTEST_ADMIN_PASSWORD };
+if (ADMINISTRATORS && !(ADMIN.email && ADMIN.password)) {
+  throw new Error(
+    "LOADTEST_ADMIN_EMAIL and LOADTEST_ADMIN_PASSWORD are unset: the log-page technicians read " +
+      "raw logs, which only an administrator may"
+  );
+}
+
 export const options = {
   // Each sign-up has the server hash a password, which takes its time on a small allowance.
   setupTimeout: "10m",
@@ -19,7 +30,8 @@ export const options = {
 };
 
 export function setup() {
-  return registerTechnicians(BASE_URL, ROSTER.prefix, ROSTER.count);
+  const technicians = registerTechnicians(BASE_URL, ROSTER.prefix, ROSTER.count);
+  return ADMINISTRATORS ? promoteToAdministrators(BASE_URL, technicians, ADMIN) : technicians;
 }
 
 export default function () {}

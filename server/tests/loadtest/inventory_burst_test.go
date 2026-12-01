@@ -43,24 +43,74 @@ func TestAnInventoryIsPaddedToTheSizeAsked(t *testing.T) {
 	assert.NotEmpty(t, msg.Packages)
 }
 
-func TestAHeldMachineSendsTheInventoryItIsCalledForOnce(t *testing.T) {
+// heldWith holds a machine answered by the frames given, as the server would send them, and
+// returns what the machine wrote.
+func heldWith(t *testing.T, call *inventoryCall, answers ...protocol.ControlMessageType) []*protocol.ControlMessage {
+	t.Helper()
+	codec := &protocol.Codec{}
+	stream := &deadlineBuffer{in: &bytes.Buffer{}, out: &bytes.Buffer{}}
+	for _, answer := range answers {
+		writeControl(t, codec, stream.in, &protocol.ControlMessage{Type: answer})
+	}
+	require.NoError(t, holdOpen(context.Background(), codec, stream,
+		loadOptions{holdFor: 300 * time.Millisecond, inventory: call}))
+	return sentFrames(t, stream.out)
+}
+
+// countOf is how many of msgs are of type kind.
+func countOf(msgs []*protocol.ControlMessage, kind protocol.ControlMessageType) int {
+	n := 0
+	for _, msg := range msgs {
+		if msg.Type == kind {
+			n++
+		}
+	}
+	return n
+}
+
+func TestAHeldMachineSendsTheInventoryItIsCalledForOnceInItsTurn(t *testing.T) {
 	t.Parallel()
 	call := &inventoryCall{}
 	call.call(64 << 10)
-	stream := &deadlineBuffer{in: &bytes.Buffer{}, out: &bytes.Buffer{}}
 
-	require.NoError(t, holdOpen(context.Background(), &protocol.Codec{}, stream,
-		loadOptions{holdFor: 300 * time.Millisecond, inventory: call}))
+	sent := heldWith(t, call, protocol.MsgGrantDiscovery, protocol.MsgDiscoveryStored)
 
-	var reports []*protocol.ControlMessage
-	for _, msg := range sentFrames(t, stream.out) {
+	require.NotEmpty(t, sent)
+	assert.Equal(t, 1, countOf(sent, protocol.MsgRequestDiscoverySlot), "the machine asks once")
+	require.Equal(t, 1, countOf(sent, protocol.MsgDiscoveryReport), "one call is one report from each machine")
+	for _, msg := range sent {
 		if msg.Type == protocol.MsgDiscoveryReport {
-			reports = append(reports, msg)
+			assert.NotZero(t, msg.TS, "the report is stamped, as the server's interval floor reads it")
 		}
 	}
-	require.Len(t, reports, 1, "one call is one report from each machine")
-	assert.NotZero(t, reports[0].TS, "the report is stamped, as the server's interval floor reads it")
 	assert.Equal(t, int64(1), call.sentCount())
+	assert.Equal(t, int64(1), call.turns.settled.Load())
+}
+
+func TestAHeldMachineSendsNothingUntilItsTurnIsGranted(t *testing.T) {
+	t.Parallel()
+	call := &inventoryCall{}
+	call.call(64 << 10)
+
+	sent := heldWith(t, call)
+
+	assert.Equal(t, 1, countOf(sent, protocol.MsgRequestDiscoverySlot))
+	assert.Zero(t, countOf(sent, protocol.MsgDiscoveryReport))
+}
+
+func TestAHeldMachineAsksAgainAfterADeferralAndASendAgain(t *testing.T) {
+	t.Parallel()
+	call := &inventoryCall{}
+	call.call(64 << 10)
+
+	sent := heldWith(t, call, protocol.MsgDeferDiscovery, protocol.MsgGrantDiscovery,
+		protocol.MsgResendDiscovery, protocol.MsgGrantDiscovery, protocol.MsgDiscoveryStored)
+
+	assert.Equal(t, 3, countOf(sent, protocol.MsgRequestDiscoverySlot))
+	assert.Equal(t, 2, countOf(sent, protocol.MsgDiscoveryReport))
+	assert.Equal(t, int64(1), call.turns.deferred.Load())
+	assert.Equal(t, int64(1), call.turns.resent.Load())
+	assert.Equal(t, int64(1), call.turns.settled.Load())
 }
 
 func TestAMachineHeldWithNoCallSendsNoInventory(t *testing.T) {

@@ -140,8 +140,8 @@ the frame and continue. Malformed frames and oversized payloads remain fatal.
 | `RenewCertificate` | Server → Agent | `reason` |
 | `CertificateSigningRequest` | Agent → Server | `csr` |
 | `CertificateIssued` | Server → Agent | `cert`, `ca_bundle` |
-| `CertificateRefused` | Server → Agent | `reason`, `retry_after` |
-| `ComeBackLater` | Server → Agent | `retry_after` |
+| `CertificateRefused` | Server → Agent | `reason`, `retry_after_secs` |
+| `ComeBackLater` | Server → Agent | `retry_after_secs` |
 | `CertificateInstalled` | Agent → Server | _(none)_ |
 | `TrustBundle` | Server → Agent | `ca_bundle` |
 | `RelayReady` | Bidirectional | _(none)_ |
@@ -177,6 +177,11 @@ the frame and continue. Malformed frames and oversized payloads remain fatal.
 | `RequestHealthWindow` | Server → Agent | `since_ts`, `limit` |
 | `HealthWindowResponse` | Agent → Server | `summaries` |
 | `DiscoveryReport` | Agent → Server | `ts`, `tenant_id`, `ports`, `services`, `db_engines`, `containers`, `packages`, `truncated` |
+| `RequestDiscoverySlot` | Agent → Server | _(none)_ |
+| `GrantDiscovery` | Server → Agent | _(none)_ |
+| `DeferDiscovery` | Server → Agent | `retry_after_secs` |
+| `DiscoveryStored` | Server → Agent | _(none)_ |
+| `ResendDiscovery` | Server → Agent | _(none)_ |
 | `SetMaintenanceMode` | Server → Agent | `enabled` |
 | `MaintenanceApplied` | Agent → Server | `enabled` |
 | `AgentAlert` | Agent → Server | `alert_id`, `rule_id`, `rule_version`, `severity`, `metric`, `value`, `window_start_ts`, `window_end_ts`, `observed_ts`, `backfilled`, `evidence_codec`, `evidence` |
@@ -266,9 +271,14 @@ ports (engine family + port, no probe), containers from a local runtime
 category is per-device bounded on the agent, and `truncated` is set when any hit
 its cap; the payload never carries a bound address, connection string, or
 credential. The agent's discovery task profiles on a long interval and forwards a
-report over a bounded channel **only when the profile changed** since the last one
-shipped — so a
-steady host is silent and a burst never backpressures the control stream. The
+report over a bounded channel **only when the profile differs** from the last one the
+server stored, whose fingerprint the agent keeps in its local store
+([ADR-052](../adr/ADR-052-agent-local-store.md)); an agent without a local store
+compares with the last report it forwarded. A steady host is silent across restarts,
+a burst never backpressures the control stream, and an empty profile is never sent.
+The fingerprint is a fixed recipe over the profile's bytes, so every agent build
+reads the same value
+([`discovery/mod.rs`](../../agent/crates/mesh-agent-core/src/discovery/mod.rs)). The
 server assigns the authoritative tenant, so the agent leaves `tenant_id`
 empty.
 
@@ -294,9 +304,9 @@ The server runs a few sign-ins at once and holds the rest of the machines that s
 their `AgentRegister` waiting, connected, each customer's machines in arrival order
 and the customers taking turns
 ([ADR-131](../adr/ADR-131-sign-in-line.md)). A machine that arrives when the line
-is full is answered `ComeBackLater` with `retry_after`, a random whole number of
+is full is answered `ComeBackLater` with `retry_after_secs`, a random whole number of
 seconds up to the line's length; the server then closes the connection once the
-machine hangs up. The agent hangs up at once, waits `retry_after` seconds plus up
+machine hangs up. The agent hangs up at once, waits `retry_after_secs` seconds plus up
 to a second of its own jitter, and dials again
 ([`control_loop.rs`](../../agent/crates/mesh-agent/src/control_loop.rs)). Every
 agent understands it, so the server sends it with no capability check.
@@ -466,6 +476,7 @@ capability. Current additive gates:
 | `HealthWindow` | `RequestHealthWindow` |
 | `Backfill` | `GrantBackfill`, `DeferBackfill`, `MetricBackfillAck`, `RequestLocalHistory` |
 | `LiveConfirmations` | `LiveWindowStored` |
+| `DiscoveryTurns` | `GrantDiscovery`, `DeferDiscovery`, `DiscoveryStored`, `ResendDiscovery` |
 | `ResendRequests` | `DeferBackfill` carrying `since_ts` |
 | `ThresholdAlerts` | `PushAlertRules` |
 | `AlertAnswers` | `AlertAnswer` |
@@ -477,7 +488,7 @@ no fields and is sent once the agent finds a batch owed, is answered
 `GrantBackfill`, a pace and a deadline; the server reads an older agent's request,
 which carried a sample count and an oldest time, the same way. Each `MetricBackfillBatch` is answered
 once: `MetricBackfillAck`, echoing its tier and cursor, when every reading was
-stored or deliberately filtered, and `DeferBackfill` with a `retry_after`
+stored or deliberately filtered, and `DeferBackfill` with a `retry_after_secs`
 otherwise, after which the agent sends the same batch again
 ([`conn_backfill.go`](../../server/internal/agentapi/conn_backfill.go)). The agent
 sends only minutes the server never confirmed, by `MetricBackfillAck` or
@@ -488,6 +499,24 @@ after a growing wait
 `ResendRequests`, asks for everything after that second again: the server sends
 it after the reading store restarts, and after its live queue dropped that
 machine's readings ([ADR-044](../adr/ADR-044-telemetry-ingest.md)).
+
+An inventory is one exchange under `DiscoveryTurns`. An agent with a changed profile
+sends `RequestDiscoverySlot`, which carries no fields; the server answers
+`GrantDiscovery` while one of its few places is free, and otherwise `DeferDiscovery`
+with `retry_after_secs`, a random whole number of seconds from one to the sign-in
+line's thirty, after which the agent asks again
+([`discovery_line.go`](../../server/internal/agentapi/discovery_line.go)). Granted, the
+agent sends its `DiscoveryReport`; a grant whose report has not arrived 60 s later
+lapses, and its place goes to the next agent to ask. The report is answered
+`DiscoveryStored` once stored and `ResendDiscovery` when the store failed or ran past
+its limit, or when the agent held no place, its grant lapsed included
+([`conn_discovery.go`](../../server/internal/agentapi/conn_discovery.go)). On
+`DiscoveryStored` the agent records the report's fingerprint in its local store; on
+`ResendDiscovery` it clears it and profiles again at once, which sends the report. The
+server also sends `ResendDiscovery` when an agent advertising `DiscoveryTurns` signs in
+and its device holds no inventory
+([`discovery_turns.rs`](../../agent/crates/mesh-agent/src/discovery_turns.rs) is the
+agent's side).
 
 `Discovery` and `Alerts` gate no server-to-agent message; the agent advertises
 each to signal what it emits — `DiscoveryReport` inventory and self-contained

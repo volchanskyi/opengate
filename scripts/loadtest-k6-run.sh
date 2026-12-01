@@ -4,6 +4,7 @@
 #
 # Environment:
 #   LOADTEST_TECHNICIANS  the accounts a sign-in step wrote for the scenario
+#   LOADTEST_ADMIN_EMAIL, LOADTEST_ADMIN_PASSWORD  the administrator a log-pages sign-in acts as
 #
 # Usage:
 #   loadtest-k6-run.sh <scenario-name> <script-path>
@@ -31,14 +32,19 @@ walk() { # elapsed
 # sign_in signs the scenario's technicians in, sized over the whole walk, and keeps their accounts
 # at `accounts`; the run writes no summary export, which the trend would read as the scenario's.
 sign_in() { # scenario accounts
-  local scenario="$1" accounts="$2" phases status=0
+  local scenario="$1" accounts="$2" phases status=0 admin=()
   phases="$(walk 0)" || return 2
+  if [[ -n "${LOADTEST_ADMIN_EMAIL:-}" && -n "${LOADTEST_ADMIN_PASSWORD:-}" ]]; then
+    admin=(--env "LOADTEST_ADMIN_EMAIL=$LOADTEST_ADMIN_EMAIL"
+      --env "LOADTEST_ADMIN_PASSWORD=$LOADTEST_ADMIN_PASSWORD")
+  fi
   "$K6_BIN" run \
     --env "BASE_URL=${LOADTEST_BASE_URL:?LOADTEST_BASE_URL must be set}" \
     --env "LOADTEST_RUN_ID=${LOADTEST_RUN_ID:?LOADTEST_RUN_ID must be set}" \
     --env "LOADTEST_SCENARIO=$scenario" \
     --env "LOADTEST_PHASES=$phases" \
     --env "LOADTEST_TECHNICIANS_OUT=$accounts" \
+    "${admin[@]}" \
     "$SCRIPT_DIR/../load/k6/sign-in.js" || status=$?
   if [ "$status" -ne 0 ]; then
     echo "::error::the technicians of $scenario did not sign in (k6 exit $status)." >&2

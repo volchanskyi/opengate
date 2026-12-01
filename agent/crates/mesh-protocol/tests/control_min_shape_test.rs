@@ -222,10 +222,10 @@ fn each_alert_answer_word_reads_as_itself() {
 fn a_deferral_from_a_server_that_asks_for_nothing_again_decodes_with_no_since() {
     match decode_ok(&[("type", "DeferBackfill")]) {
         ControlMessage::DeferBackfill {
-            retry_after,
+            retry_after_secs,
             since_ts,
         } => {
-            assert_eq!(retry_after, 0);
+            assert_eq!(retry_after_secs, 0);
             assert_eq!(since_ts, 0);
         }
         other => panic!("expected DeferBackfill, got {other:?}"),
