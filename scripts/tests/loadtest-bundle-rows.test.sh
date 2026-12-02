@@ -179,6 +179,9 @@ assert_eq "the server's level is read over the measured phase" "38" \
   "$(jq -r '.[] | select(.source == "service" and .scenario == "server") | .cpu_percent' <<<"$OUT")"
 assert_eq "the share of live readings on time is the machines' count of answers within 5 s" "0.99" \
   "$(jq -r '.[] | select(.scenario == "live") | .within_5s_share' <<<"$OUT")"
+jq 'del(.live_from_machine)' "$WORK/full.json" >"$WORK/server-live.json"
+assert_eq "a leg whose machines count no answers reads the server's count of live readings on time" \
+  "0.992" "$(jq -r '.[] | select(.scenario == "live") | .within_5s_share' <<<"$("$ROWS" "$WORK/server-live.json")")"
 assert_eq "so are the machines caught up" "5000" \
   "$(jq -r '.[] | select(.scenario == "gaps") | .machines_caught_up' <<<"$OUT")"
 assert_eq "and when the last gap was filled" "812.5" \

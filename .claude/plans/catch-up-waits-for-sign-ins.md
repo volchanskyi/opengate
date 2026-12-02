@@ -1,6 +1,6 @@
 # Catch-up waits while machines wait to sign in, and the rate written down
 
-Status: draft. Open until settled with Ivan before each step (Ivan, modal, 2026-11-26): step 1's rate number, step 2's place for the hold, step 3's limit, step 4's cause and fix, step 5's cause and fix.
+Status: draft. Open until settled with Ivan before each step (Ivan, modal, 2026-11-26): step 1's rate number, step 2's place for the hold, step 3's limit, step 4's cause and fix.
 
 Split out of the fleet-return sign-in-rate plan when its commit 5 lands (Ivan, modals,
 2026-11-25). That plan's readings and research travel here only as far as this work needs them.
@@ -18,13 +18,6 @@ modal, 2026-11-27).
 - The workstation's processor profile from 2026-11-24, before technicians' requests waited: the
   fleet page 19-26% of the processor, catch-up 8-13%, sign-ins 1.5-5%. Technicians' requests now
   wait while machines do (ADR-131); catch-up does not.
-- The ARM burst night of 2026-11-29 (46282682589, job 141408201694) lost 2 of 4,000 machines,
-  each refused on both its dials with `read server hello: CONNECTION_REFUSED (remote)`: quic-go
-  finishes the handshake, then refuses the connection when its 32 places for finished connections
-  waiting on the server's `Accept` are full (`handleNewConn`, `protocol.MaxAcceptQueueSize`). The
-  server was 99.9% busy; 85 first dials were refused and redialled (0 the night before on the same
-  code and chip), and the return admitted 20.6 machines a second (51.3). The ARM catch-up nights
-  of 2026-11-28 and 2026-11-29 lost 2 machines each the same way.
 - How others do it: Datadog throttled backlog recovery after its 2023 outage "so old data does not
   preempt live data"; Netdata fills a returning child's gap on one thread by default; Kubernetes
   keeps node check-ins in a priority level of their own; EMQX caps the new connections a listener
@@ -40,10 +33,7 @@ modal, 2026-11-27).
 - Production's server keeps a quarter processor and 384 MiB, its ceiling about 4,000 machines
   (ADR-131). The rate rows stay filed beside an online time.
 - The 8,000-machine volume leg's slow openings join this plan as step 4 (Ivan, modal, 2026-11-27).
-- **The machines refused at hello join this plan as step 5, and the cause is found** (Ivan, modal,
-  2026-11-29): the harness keeps its single redial, so a refusal stays visible on the night, and
-  the server is fixed to take in every connection whose handshake it finished. Chosen over the
-  harness redialling as the agent does, and over both.
+- The machines refused at hello moved to `burst-memory-fix.md` (Ivan, modal, 2026-12-01).
 
 ## The code as it reads (2026-11-25)
 
@@ -51,10 +41,6 @@ modal, 2026-11-27).
   `server/internal/agentapi/`); each batch is admitted or told to wait in `Admit`, which reads a
   `headroom` signal (0..1) and the queue's fill.
 - `AgentServer.MachinesWaiting()` (`sign_in_line.go`) is what the console line reads.
-- The machine listener's loop (`AgentServer` `listener.Accept` in `server.go`) takes one
-  connection at a time, starts its budget watch and hands it to a goroutine of its own; the
-  server sets no `GetConfigForClient` or `ConnContext`, so a full accept queue is quic-go's only
-  refusal.
 
 ## Steps, each test first
 
@@ -80,24 +66,16 @@ modal, 2026-11-27).
    23-33 ms on every chip. Rerun the leg on the workstation at a slow runner's pace with the
    server's processor profile over it; find what the slowest 5% wait on (Go's collector, the
    numeric writer, sign-ins); bring Ivan the cause and its fix.
-5. The machines refused at hello (Ivan, modal, 2026-11-29): rerun the burst's return on the
-   workstation at production's limits with the server's processor profile and its goroutine
-   profile taken while refusals happen, and count quic-go's refusals against the accept loop's
-   pace; find why the loop falls 32 finished connections behind (the scheduler, Go's collector,
-   the budget watch, the handshake load); bring Ivan the cause and its fix. Done: the fix's
-   rehearsal refuses no machine at hello, and the next ARM burst and catch-up nights read no
-   `CONNECTION_REFUSED`.
-6. Docs: ADR-044 (catch-up), ADR-131 (who waits while machines do, and what the server does with a
-   finished handshake), `Device-Health.md` if what a technician sees changes.
+5. Docs: ADR-044 (catch-up), ADR-131 (who waits while machines do), `Device-Health.md` if what a
+   technician sees changes.
 
 ## Commits
 
-1. Steps 1-6, after the clean run's reading and Ivan's numbers.
+1. Steps 1-5, after the clean run's reading and Ivan's numbers.
 
 ## Done when
 
 - The ARM catch-up night passes `machines_caught_up`, `fill_seconds` and the written rate.
 - The 8,000-machine volume leg's fleet list and device page hold their limits on every runner chip
   it lands on.
-- The ARM burst and catch-up nights refuse no machine at hello.
 - This plan is deleted in the commit landing its last step, with its `phases.md` row.

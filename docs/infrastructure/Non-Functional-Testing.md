@@ -697,10 +697,15 @@ carries. It reads, in order:
   `LiveWindowStored` comes back within 5 s of that second; a window whose answer
   never came while the machine listened is a miss
   ([`live_from_machine.go`](../../server/tests/loadtest/live_from_machine.go)). The
+  bundle and the run's summary also keep that count for each phase, a window
+  counted in the phase it was due in, so a burst night shows whether the misses
+  fell in the return or among the inventories; the limit reads the total. The
   server's own receipt-to-acceptance figure
   ([`opengate_ingest_acceptance_seconds`](../architecture/Metrics-Reference.md#telemetry-ingest))
   is kept beside it in the bundle, since it starts counting only once a reading is
-  read.
+  read. A leg whose machines send no live windows of their own, every leg but
+  catch-up and the burst, reads its live promise from that server figure
+  ([`loadtest-bundle-rows.sh`](../../scripts/loadtest-bundle-rows.sh)).
 - **The runner's processor** — a fixed minute of hashing and compression at a
   quarter processor ([`cpu-benchmark.sh`](../../scripts/cpu-benchmark.sh)),
   beside the processor model the runner reports, so a night on different
@@ -774,9 +779,8 @@ comes back as another process, which makes the night invalid.
   hold has drained. Each domain is a workflow of its own, with its own slot,
   concurrency group, regression gate and alert, its legs run by
   [`perf-leg.yml`](../../.github/workflows/perf-leg.yml) on a runner whose processor
-  is permitted ([`perf-leg-try.yml`](../../.github/workflows/perf-leg-try.yml),
-  [ADR-107](../adr/ADR-107-where-a-run-happens.md)) and its night published,
-  gated and alerted on by [`perf-trend.yml`](../../.github/workflows/perf-trend.yml),
+  is permitted ([ADR-107](../adr/ADR-107-where-a-run-happens.md)) and its night
+  published, gated and alerted on by [`perf-trend.yml`](../../.github/workflows/perf-trend.yml),
   so one red leg turns only its own domain red
 - **The endurance soak** runs weekly, on a throwaway runner of its own
 

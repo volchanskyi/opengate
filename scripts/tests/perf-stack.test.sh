@@ -7,13 +7,11 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 COMPOSE="$REPO_ROOT/deploy/docker-compose.perf.yml"
 WORKFLOWS_DIR="$REPO_ROOT/.github/workflows"
 LEG_WORKFLOW="$WORKFLOWS_DIR/perf-leg.yml"
-# The leg's one job, which the leg calls as four tries in a row.
-LEG_TRY_WORKFLOW="$WORKFLOWS_DIR/perf-leg-try.yml"
 TREND_WORKFLOW="$WORKFLOWS_DIR/perf-trend.yml"
 # The four domains, each a nightly of its own over the shared leg and the shared trend.
 DOMAINS=("$WORKFLOWS_DIR/perf-scaling.yml" "$WORKFLOWS_DIR/perf-volume.yml" "$WORKFLOWS_DIR/perf-shapes.yml"
   "$WORKFLOWS_DIR/perf-catchup.yml")
-PERF_WORKFLOWS=("$LEG_WORKFLOW" "$LEG_TRY_WORKFLOW" "$TREND_WORKFLOW" "${DOMAINS[@]}")
+PERF_WORKFLOWS=("$LEG_WORKFLOW" "$TREND_WORKFLOW" "${DOMAINS[@]}")
 # shellcheck source=scripts/lib/loadtest-profile.sh
 . "$REPO_ROOT/scripts/lib/loadtest-profile.sh"
 
@@ -206,38 +204,26 @@ for path in domains:
 PY_LEGS
 }
 
-# The leg runs its one job as four tries in a row, each after a try that refused its runner,
-# hands every input to each try, and records a leg whose four runners were all refused.
+# The leg runs its one job as four tries in a row, each after a try that refused its runner, each
+# the same job, and records a leg whose four runners were all refused.
 try_problems="$(
-  python3 - "$LEG_WORKFLOW" "$LEG_TRY_WORKFLOW" <<'PY_TRIES'
-import os, sys, yaml
+  python3 - "$LEG_WORKFLOW" <<'PY_TRIES'
+import sys, yaml
 
-
-def calls(doc):
-    return (doc.get("on") or doc.get(True) or {})["workflow_call"]
-
-
-leg, tried = (yaml.safe_load(open(p, encoding="utf-8")) for p in sys.argv[1:3])
-try_file = os.path.basename(sys.argv[2])
-inputs = calls(leg)["inputs"]
-if set(inputs) != set(calls(tried)["inputs"]):
-    print(f"the leg takes {sorted(inputs)} and its try {sorted(calls(tried)['inputs'])}")
-outputs = calls(tried).get("outputs") or {}
-for name in ("refused", "processor"):
-    if name not in outputs:
-        print(f"the try hands back no {name}")
+leg = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 jobs = leg.get("jobs") or {}
+first = jobs.get("try-1") or {}
+for name in ("refused", "processor"):
+    if name not in (first.get("outputs") or {}):
+        print(f"the try hands back no {name}")
 for n in range(1, 5):
     job = jobs.get(f"try-{n}")
     if job is None:
         print(f"there is no try-{n}")
         continue
-    if not str(job.get("uses", "")).endswith(f"/{try_file}"):
-        print(f"try-{n} calls {job.get('uses')}")
-    given = job.get("with") or {}
-    lost = sorted(k for k in inputs if str(given.get(k, "")) != "${{ inputs.%s }}" % k)
-    if lost:
-        print(f"try-{n} is not handed {lost}")
+    differs = sorted(k for k in ("runs-on", "timeout-minutes", "outputs", "env", "steps") if job.get(k) != first.get(k))
+    if differs:
+        print(f"try-{n} differs from try-1 in {differs}")
     cond = str(job.get("if", "") or "")
     if n == 1:
         if cond:
@@ -353,7 +339,7 @@ fi
 # The leg's walk: the server signs the harness's certificates, the fleet is the profile's, the
 # technicians walk the harness's profile, and the harness answers the sessions they open.
 walk_problems="$(
-  python3 - "$LEG_TRY_WORKFLOW" <<'PY_WALK'
+  python3 - "$LEG_WORKFLOW" <<'PY_WALK'
 import re, sys, yaml
 
 job = next(iter(yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["jobs"].values()))
@@ -439,7 +425,7 @@ fi
 # A failed leg keeps the machine it ran on, and the store's readings reach the uploaded bundle
 # whatever became of the server after the probe.
 leg_problems="$(
-  python3 - "$LEG_TRY_WORKFLOW" <<'PY_LEG'
+  python3 - "$LEG_WORKFLOW" <<'PY_LEG'
 import re
 import sys
 
@@ -571,7 +557,7 @@ fi
 # Every job that brings the stack up sets production's socket buffers, dials the server by its
 # certificate's name, and hands the harness the target's network counters.
 path_problems="$(
-  python3 - "$LEG_TRY_WORKFLOW" "$REPO_ROOT/.github/workflows/soak.yml" <<'PY'
+  python3 - "$LEG_WORKFLOW" "$REPO_ROOT/.github/workflows/soak.yml" <<'PY'
 import sys, yaml
 
 jobs_read = 0
@@ -623,7 +609,7 @@ fi
 # Images are pulled first with bounded retries, and every always-run step after the bring-up
 # waits on the stack having come up.
 bringup_problems="$(
-  python3 - "$LEG_TRY_WORKFLOW" "$REPO_ROOT/.github/workflows/soak.yml" <<'PY_BRINGUP'
+  python3 - "$LEG_WORKFLOW" "$REPO_ROOT/.github/workflows/soak.yml" <<'PY_BRINGUP'
 import sys, yaml
 
 jobs_read = 0

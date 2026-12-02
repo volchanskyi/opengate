@@ -8,8 +8,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 WEB="$ROOT/web"
 NIGHTLY="$ROOT/.github/workflows/e2e-performance.yml"
-# The nightly's one job, which the nightly calls as four tries in a row.
-NIGHTLY_TRY="$ROOT/.github/workflows/e2e-performance-try.yml"
 OTHER_RUNS=(
   "$ROOT/.github/workflows/ci.yml"
   "$ROOT/.github/workflows/e2e-cross-browser.yml"
@@ -80,8 +78,8 @@ else
   fail "these spec files reach neither run:$lost"
 fi
 
-if [ ! -f "$NIGHTLY" ] || [ ! -f "$NIGHTLY_TRY" ]; then
-  fail "missing workflow: $NIGHTLY or $NIGHTLY_TRY"
+if [ ! -f "$NIGHTLY" ]; then
+  fail "missing workflow: $NIGHTLY"
 else
   nightly="$(<"$NIGHTLY")"
   if grep -qF -- "schedule:" <<<"$nightly"; then
@@ -89,10 +87,9 @@ else
   else
     fail "the nightly workflow is not scheduled"
   fi
-  nightly_try="$(<"$NIGHTLY_TRY")"
   for needle in "PLAYWRIGHT_PERFORMANCE: '1'" "e2e-stack-up.sh" "npx playwright test" \
     "e2e-summarize.sh performance"; do
-    if grep -qF -- "$needle" <<<"$nightly_try"; then
+    if grep -qF -- "$needle" <<<"$nightly"; then
       pass "the nightly's try carries $needle"
     else
       fail "the nightly's try lacks $needle"
@@ -101,24 +98,25 @@ else
 fi
 
 # The nightly runs its one job as four tries in a row, each after a try that refused its runner,
-# and its alert waits on all four.
+# each the same job, and its alert waits on all four.
 tries="$(
-  python3 - "$NIGHTLY" "$NIGHTLY_TRY" <<'PY'
-import os, sys
+  python3 - "$NIGHTLY" <<'PY'
+import sys
 
 import yaml
 
-nightly, tried = (yaml.safe_load(open(p, encoding="utf-8")) for p in sys.argv[1:3])
-try_file = os.path.basename(sys.argv[2])
-calls = (tried.get("on") or tried.get(True) or {}).get("workflow_call") or {}
-for name in ("refused", "processor"):
-    if name not in (calls.get("outputs") or {}):
-        print(f"the try hands back no {name}")
+nightly = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 jobs = nightly.get("jobs") or {}
+first = jobs.get("try-1") or {}
+for name in ("refused", "processor"):
+    if name not in (first.get("outputs") or {}):
+        print(f"the try hands back no {name}")
 for n in range(1, 5):
     job = jobs.get(f"try-{n}") or {}
-    if not str(job.get("uses", "")).endswith(f"/{try_file}"):
-        print(f"try-{n} does not call {try_file}")
+    differs = sorted(k for k in ("runs-on", "timeout-minutes", "permissions", "defaults", "outputs", "env", "steps")
+                     if job.get(k) != first.get(k))
+    if differs:
+        print(f"try-{n} differs from try-1 in {differs}")
     cond = str(job.get("if", "") or "")
     if n > 1 and ("!cancelled()" not in cond or f"needs.try-{n - 1}.outputs.refused == 'true'" not in cond):
         print(f"try-{n} runs when {cond or 'always'}, where it runs after try-{n - 1} refused its runner")
@@ -184,12 +182,12 @@ rm -rf "$ALERT_WORK"
 # The runner's record brackets the specs: read before they start, and summed after them on every
 # outcome, so a red night still says which machine it ran on.
 record="$(
-  python3 - "$NIGHTLY_TRY" <<'PY'
+  python3 - "$NIGHTLY" <<'PY'
 import sys
 
 import yaml
 
-steps = (yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["jobs"]["e2e"].get("steps") or [])
+steps = (yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["jobs"]["try-1"].get("steps") or [])
 runs = [str(step.get("run", "") or "") for step in steps]
 specs = next((i for i, run in enumerate(runs) if "npx playwright test" in run), None)
 before = [i for i, run in enumerate(runs) if "perf-runner-record.sh snapshot" in run and "delta" not in run]

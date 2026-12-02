@@ -51,8 +51,8 @@ for name, (text, doc) in workflows.items():
         env = (doc.get("env") or {})
         check(f"{name} keeps Helm's release records in configmaps", env.get("HELM_DRIVER") == "configmap",
               f"workflow env HELM_DRIVER={env.get('HELM_DRIVER')!r}")
-check("the sweep finds the workflows that run Helm", {"cd.yml", "fault-tolerance.yml",
-                                                     "terraform-drift.yml"} <= set(helm_users), str(helm_users))
+check("the sweep finds the workflows that run Helm", {"cd.yml", "terraform-drift.yml"} <= set(helm_users),
+      str(helm_users))
 
 reads = re.compile(r"get\s+secrets?\s+(?:opengate-secrets|opengate-authority)\b|secret/opengate-(?:secrets|authority)\b")
 for name, (text, _) in workflows.items():

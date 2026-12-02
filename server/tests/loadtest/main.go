@@ -253,6 +253,7 @@ func run() int {
 			Network:      NewNetworkDrops(*targetNetCounters),
 			Registration: NewPhaseRegistration(*metricsURL),
 			Inventory:    NewInventoryBurst(inventory, *metricsURL),
+			Live:         liveSent,
 		}, filer, clock, venue)
 	totalDur := time.Since(start)
 	live := liveAcceptanceOver(liveAtStart, readLiveAcceptance(*metricsURL))

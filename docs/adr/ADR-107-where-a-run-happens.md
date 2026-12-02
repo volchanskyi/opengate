@@ -97,9 +97,8 @@ other chip; and the 8,000-machine fleet list read 5.8 s. A limit read there
 measures the chip. A job cannot ask GitHub for a processor, so every leg
 ([`perf-leg.yml`](../../.github/workflows/perf-leg.yml)) and the speed nightly
 ([`e2e-performance.yml`](../../.github/workflows/e2e-performance.yml)) run their
-job as a try ([`perf-leg-try.yml`](../../.github/workflows/perf-leg-try.yml),
-[`e2e-performance-try.yml`](../../.github/workflows/e2e-performance-try.yml))
-whose step after the checkout reads the model `lscpu` names against
+job as jobs `try-1` to `try-4`, its steps written once under `try-1` and named by
+the others through a YAML anchor, whose step after the checkout reads the model `lscpu` names against
 [`refused-processors.sh`](../../scripts/lib/refused-processors.sh)
 ([`runner-processor.sh`](../../scripts/runner-processor.sh)). A refused runner
 skips every later step and the caller asks for a fresh one, up to four tries in a

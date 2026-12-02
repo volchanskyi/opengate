@@ -134,14 +134,17 @@ func handshake(stream io.ReadWriter, certDER []byte) error {
 	return nil
 }
 
-// agentCapabilities advertises Terminal and inventory turns always, confirmations with live
-// windows, and with backfill what a catching-up agent reads: the server gates answers on them.
+// agentCapabilities advertises what the server gates answers on: Terminal and inventory turns
+// always, then confirmations, DeviceLogs and the backfill messages as the run's options ask.
 func agentCapabilities(opts loadOptions) []protocol.AgentCapability {
 	caps := []protocol.AgentCapability{protocol.CapTerminal, protocol.CapDiscoveryTurns}
 	if opts.backfillBatches > 0 || opts.backfillGap > 0 {
 		caps = append(caps, protocol.CapBackfill, protocol.CapLiveConfirmations, protocol.CapResendRequests)
 	} else if opts.liveEvery > 0 {
 		caps = append(caps, protocol.CapLiveConfirmations)
+	}
+	if opts.answerLogPulls {
+		caps = append(caps, protocol.CapDeviceLogs)
 	}
 	return caps
 }

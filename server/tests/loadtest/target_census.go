@@ -89,7 +89,7 @@ func (c TargetCensus) read() CensusReading {
 }
 
 // PhaseReadings is everything a phase reads at its boundaries: target busy-ness and census,
-// generator room, and dropped datagrams.
+// generator room, dropped datagrams, and the phase the machines' live windows count in.
 type PhaseReadings struct {
 	Busy         TargetBusy
 	Census       TargetCensus
@@ -97,4 +97,5 @@ type PhaseReadings struct {
 	Network      NetworkDrops
 	Registration PhaseRegistration
 	Inventory    InventoryBurst
+	Live         *liveTally
 }

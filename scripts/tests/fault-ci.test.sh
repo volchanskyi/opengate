@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Static policy assertions over fault-tolerance.yml and cd.yml; no runner needed.
+# Static policy assertions over cd.yml's staging fault drill job; no runner needed.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-WF="$REPO_ROOT/.github/workflows/fault-tolerance.yml"
 CD="$REPO_ROOT/.github/workflows/cd.yml"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+WF="$WORK/staging-fault-drills.yml"
 
 PASS=0
 FAIL=0
@@ -38,9 +40,17 @@ assert_fixed() {
 
 echo "FI6 fault-tolerance CI policy:"
 
-assert_file "fault-tolerance.yml exists" "$WF"
 assert_file "cd.yml exists" "$CD"
-[ -f "$WF" ] || {
+# The drill job's own lines, from its key to the next job's.
+awk '/^  staging-fault-drills:$/ { in_job = 1; print; next }
+     in_job && /^  [a-z][a-z0-9-]*:$/ { exit }
+     in_job { print }' "$CD" >"$WF"
+if [ -s "$WF" ] && ! grep -q 'uses:[[:space:]]*\./\.github/workflows/' "$WF"; then
+  pass "cd.yml runs the staging fault drill as a job of its own"
+else
+  fail "cd.yml runs the staging fault drill as a job of its own"
+fi
+[ -s "$WF" ] || {
   echo
   echo "Summary: $PASS passed, $FAIL failed"
   printf '  - %s\n' "${FAILURES[@]}" >&2
@@ -53,17 +63,20 @@ for s in pod-delete bad-rollout ingress-504 ingress-502; do
   assert_re "scenario '$s' has a dispatch branch" "$WF" "^[[:space:]]*$s\)"
 done
 
-# workflow_call passes scenario as a free string, so a runtime case-guard rejects the rest.
+# The scenario comes from a repository variable as a free string, so a case-guard rejects the rest.
 assert_fixed "a runtime guard validates the scenario against an allow-list" "$WF" \
   'pod-delete | bad-rollout | ingress-504 | ingress-502)'
 
-assert_re "fault-tolerance is a reusable workflow (workflow_call)" "$WF" \
-  '^[[:space:]]*workflow_call:'
 # Only the deploy pipeline starts a staging drill, so every run is attached to the deploy it gates.
-assert_no_re "fault-tolerance has no manual dispatch entry point" "$WF" \
-  '^[[:space:]]*workflow_dispatch:'
+starters="$(grep -lE 'scripts/fault/(pod-delete|bad-rollout|ingress-apply)\.sh' \
+  "$REPO_ROOT"/.github/workflows/*.yml || true)"
+if [ "$starters" = "$CD" ]; then
+  pass "only cd.yml starts a staging fault drill"
+else
+  fail "only cd.yml starts a staging fault drill (found: ${starters//$'\n'/ })"
+fi
 
-assert_re "concurrency guard present" "$WF" '^concurrency:'
+assert_re "concurrency guard present" "$WF" '^[[:space:]]+group:[[:space:]]*fault-tolerance-staging'
 
 assert_re "hard job timeout present" "$WF" 'timeout-minutes:'
 
@@ -81,8 +94,6 @@ assert_no_re "no NetworkChaos/StressChaos scenario is wired in" "$WF" \
 assert_no_re "no 'network' fault profile is an enumerated option" "$WF" \
   '-[[:space:]]*network[[:space:]]*$'
 
-assert_re "cd.yml invokes the reusable fault-tolerance workflow" "$CD" \
-  'uses:[[:space:]]*\./\.github/workflows/fault-tolerance\.yml'
 assert_re "the staging fault drill is gated by STAGING_FAULT_TESTS" "$CD" \
   'STAGING_FAULT_TESTS'
 assert_re "cd.yml selects the drill subset via STAGING_FAULT_PROFILE" "$CD" \

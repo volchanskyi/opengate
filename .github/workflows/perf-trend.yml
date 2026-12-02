@@ -1,7 +1,7 @@
-name: Performance trend
+name: Shared Perf Trend WF
 
-# A performance domain's night after its legs: push every leg's rows into the trend, compare each
-# leg with its own nights, fail the night on a leg past them, and alert naming the domain.
+# Pushes a domain's leg rows into the trend, fails the night on a leg past its own nights, alerts.
+# Called by perf-catchup.yml, perf-scaling.yml, perf-shapes.yml and perf-volume.yml.
 
 on:
   workflow_call:

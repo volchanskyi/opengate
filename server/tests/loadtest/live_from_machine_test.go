@@ -12,50 +12,68 @@ import (
 	"github.com/volchanskyi/opengate/server/internal/protocol"
 )
 
+// windowDue is the second a test's live window was due to leave.
+var windowDue = time.Unix(1_763_000_040, 0)
+
+// countedWindows is one connection's windows counting into a tally of their own.
+func countedWindows() (*liveTally, *liveWindows) {
+	tally := &liveTally{}
+	return tally, newLiveWindows(tally)
+}
+
 func TestAWindowAnsweredSixSecondsLateCountsAsLate(t *testing.T) {
 	t.Parallel()
-	tally := &liveTally{}
-	windows := newLiveWindows(tally)
-	due := time.Unix(1_763_000_040, 0)
+	tally, windows := countedWindows()
 
-	windows.sent(due.Unix())
-	windows.confirmed(due.Unix(), due.Add(6*time.Second))
+	windows.sent(windowDue.Unix())
+	windows.confirmed(windowDue.Unix(), windowDue.Add(6*time.Second))
 
 	assert.Equal(t, &LiveFromMachine{Sent: 1, Confirmed: 1, WithinFiveSeconds: 0}, tally.count())
 }
 
 func TestAWindowAnsweredWithinFiveSecondsCountsOnTime(t *testing.T) {
 	t.Parallel()
-	tally := &liveTally{}
-	windows := newLiveWindows(tally)
-	due := time.Unix(1_763_000_040, 0)
+	tally, windows := countedWindows()
 
-	windows.sent(due.Unix())
-	windows.confirmed(due.Unix(), due.Add(5*time.Second))
+	windows.sent(windowDue.Unix())
+	windows.confirmed(windowDue.Unix(), windowDue.Add(5*time.Second))
 
 	assert.Equal(t, &LiveFromMachine{Sent: 1, Confirmed: 1, WithinFiveSeconds: 1}, tally.count())
 }
 
 func TestAWindowNeverAnsweredIsAMissOnceItsAnswerWasDue(t *testing.T) {
 	t.Parallel()
-	tally := &liveTally{}
-	windows := newLiveWindows(tally)
-	due := time.Unix(1_763_000_040, 0)
-	windows.sent(due.Unix())
-	windows.sent(due.Add(time.Minute).Unix())
+	tally, windows := countedWindows()
+	windows.sent(windowDue.Unix())
+	windows.sent(windowDue.Add(time.Minute).Unix())
 
-	windows.close(due.Add(time.Minute + 2*time.Second))
+	windows.close(windowDue.Add(time.Minute + 2*time.Second))
 
 	assert.Equal(t, &LiveFromMachine{Sent: 1}, tally.count(),
 		"the window still within its 5 s when the machine left is no part of the count")
 }
 
+func TestAWindowDueInTheReturnAndAnsweredInTheInventoryCountsInTheReturn(t *testing.T) {
+	t.Parallel()
+	tally, windows := countedWindows()
+	start := windowDue.Add(-28 * time.Second)
+	tally.enter("return", start)
+	windows.sent(windowDue.Unix())
+
+	tally.enter("inventory", start.Add(30*time.Second))
+	windows.confirmed(windowDue.Unix(), windowDue.Add(4*time.Second))
+
+	assert.Equal(t, []LivePhaseCount{
+		{Phase: "return", Sent: 1, Confirmed: 1, WithinFiveSeconds: 1},
+		{Phase: "inventory"},
+	}, tally.count().Phases)
+}
+
 func TestAConfirmationOfAWindowNotSentCountsNothing(t *testing.T) {
 	t.Parallel()
-	tally := &liveTally{}
-	windows := newLiveWindows(tally)
+	tally, windows := countedWindows()
 
-	windows.confirmed(1_763_000_040, time.Unix(1_763_000_041, 0))
+	windows.confirmed(windowDue.Unix(), windowDue.Add(time.Second))
 
 	assert.Nil(t, tally.count(), "a run that counted no window reports none")
 }

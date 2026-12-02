@@ -596,7 +596,7 @@ depends on is gone for every later run against that database.
   the config holds one Chromium project of them alone, which
   [`e2e-performance.yml`](../../.github/workflows/e2e-performance.yml) runs
   nightly on a runner whose processor is permitted
-  ([`e2e-performance-try.yml`](../../.github/workflows/e2e-performance-try.yml)),
+  ([ADR-107](../adr/ADR-107-where-a-run-happens.md)),
   and every other run leaves them out
   ([`e2e-speed-nightly.test.sh`](../../scripts/tests/e2e-speed-nightly.test.sh)).
   Both nightly runs write their summary from the JSON report

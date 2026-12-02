@@ -496,8 +496,8 @@ The four performance domains —
 legs through [`perf-leg.yml`](../../.github/workflows/perf-leg.yml) and its night
 through [`perf-trend.yml`](../../.github/workflows/perf-trend.yml) — and the
 endurance run ([`soak.yml`](../../.github/workflows/soak.yml)) follow the same
-shape. A leg runs its one job in
-[`perf-leg-try.yml`](../../.github/workflows/perf-leg-try.yml), whose step after
+shape. A leg runs its one job as jobs `try-1` to `try-4` of
+[`perf-leg.yml`](../../.github/workflows/perf-leg.yml), whose step after
 the checkout reads the runner's processor
 ([`runner-processor.sh`](../../scripts/runner-processor.sh)); on a refused one the
 try skips every later step and the leg asks for a fresh runner, and a leg whose
@@ -579,9 +579,8 @@ Lighthouse and bundle-size evidence stays per-run: Lighthouse uploads the
 The browser speed specs — typing echo and download rate over the stack's shaped
 routers, and the page's memory through a long download — run nightly and on
 dispatch in [`e2e-performance.yml`](../../.github/workflows/e2e-performance.yml),
-in Chromium alone, and alert when the run does not pass. The specs run in
-[`e2e-performance-try.yml`](../../.github/workflows/e2e-performance-try.yml) on a
-runner whose processor is permitted, asking for a fresh runner after a refused
+in Chromium alone, and alert when the run does not pass. The specs run as tries
+on a runner whose processor is permitted, asking for a fresh runner after a refused
 one, and a night whose every runner was refused alerts that it was skipped
 ([ADR-107](../adr/ADR-107-where-a-run-happens.md)). Each spec records its
 readings beside their limits; each download over Direct also records the
