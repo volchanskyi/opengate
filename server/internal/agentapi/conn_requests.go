@@ -56,8 +56,8 @@ func (a *AgentConn) SendAgentDeregistered(ctx context.Context, reason string) er
 // SendComeBackLater tells a machine the sign-in line is full and to dial again after wait seconds.
 func (a *AgentConn) SendComeBackLater(ctx context.Context, wait uint32) error {
 	return a.sendControl(&protocol.ControlMessage{
-		Type:       protocol.MsgComeBackLater,
-		RetryAfter: wait,
+		Type:           protocol.MsgComeBackLater,
+		RetryAfterSecs: wait,
 	})
 }
 

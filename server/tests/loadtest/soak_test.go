@@ -148,7 +148,7 @@ func TestBackfillStormDeferIsNotAnError(t *testing.T) {
 	codec := &protocol.Codec{}
 	var serverToAgent bytes.Buffer
 	writeControl(t, codec, &serverToAgent, &protocol.ControlMessage{
-		Type: protocol.MsgDeferBackfill, RetryAfter: 5,
+		Type: protocol.MsgDeferBackfill, RetryAfterSecs: 5,
 	})
 	var agentToServer bytes.Buffer
 	stream := &pipeStream{r: &serverToAgent, w: &agentToServer}

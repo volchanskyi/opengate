@@ -319,10 +319,8 @@ Two disjoint CI surfaces gate promotion:
 
 - The **Go fault suite** runs in normal CI / `make test` as an ordinary
   deterministic job — the in-process app-fault gate, needing no staging cluster.
-- The **deployed drills** run after staging E2E through the reusable
-  [`fault-tolerance.yml`](../../.github/workflows/fault-tolerance.yml) workflow,
-  invoked from the staging deploy job in
-  [`cd.yml`](../../.github/workflows/cd.yml). Each drill runs one
+- The **deployed drills** run after staging E2E as the `staging-fault-drills` job
+  of [`cd.yml`](../../.github/workflows/cd.yml). Each drill runs one
   [`scripts/fault/`](../../scripts/fault) runner against `opengate-staging`,
   uploads its evidence directory as a run artifact, reverts every fault under
   `always()`, and verifies the staging Ingress is left free of any
@@ -366,7 +364,7 @@ CPU/mem/disk evidence, verify the live node scrape (`up`, node-exporter,
   over the [`faulttest`](../../server/internal/faulttest/ports.go) decorators. Owned
   by the server; changes ride normal TDD and `make test`.
 - **Deployed drills** — the [`scripts/fault/`](../../scripts/fault) runners and the
-  [`fault-tolerance.yml`](../../.github/workflows/fault-tolerance.yml) workflow. Each
+  `staging-fault-drills` job of [`cd.yml`](../../.github/workflows/cd.yml). Each
   runner refuses any namespace but `opengate-staging`.
 - **Ingress templates** — [`deploy/fault/ingress/`](../../deploy/fault/ingress).
 

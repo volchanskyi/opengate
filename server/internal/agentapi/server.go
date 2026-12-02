@@ -63,6 +63,8 @@ type AgentServer struct {
 	allowance *readAllowance
 	// receive bounds how far every connection together grows its transport window past the opening one.
 	receive *receiveBudget
+	// discovery lets a few connections at a time send an inventory.
+	discovery *discoveryLine
 	// line meters sign-ins to the processor; customerNote seats each machine in its customer's turn.
 	line           *signInLine
 	customerNote   customerNote
@@ -145,6 +147,7 @@ func NewAgentServer(cfg AgentServerConfig) *AgentServer {
 		deviceUpdates:  cfg.DeviceUpdates,
 		telemetry:      cfg.Telemetry,
 		inventory:      cfg.Inventory,
+		discovery:      newDiscoveryLine(discoveryStoresAtOnce),
 		relay:          cfg.Relay,
 		notifier:       cfg.Notifier,
 		scheduler:      NewBackfillScheduler(DefaultBackfillSchedulerConfig(), nil, nil, catchUpFill(cfg.Telemetry)),

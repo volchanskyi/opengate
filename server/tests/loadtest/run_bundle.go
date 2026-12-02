@@ -66,6 +66,8 @@ type runBundleInputs struct {
 	CatchUp *CatchUpCount
 	// LiveAcceptance is the server's account of the run's live readings; nil read none.
 	LiveAcceptance *LiveAcceptance
+	// LiveFromMachine is the machines' account of their live windows; nil counted none.
+	LiveFromMachine *LiveFromMachine
 }
 
 // arrivedAgents counts the machines that connected, handshook and registered, whatever
@@ -124,6 +126,7 @@ func buildRunBundle(in runBundleInputs) *Bundle {
 		Helper:             in.Helper,
 		CatchUp:            in.CatchUp,
 		LiveAcceptance:     in.LiveAcceptance,
+		LiveFromMachine:    in.LiveFromMachine,
 	}
 
 	// The breaking point is read off the phases the run walked, so an early stop answers

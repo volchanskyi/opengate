@@ -45,6 +45,7 @@ var dispatchNonIngestIdents = []string{
 	"MsgDeviceLogsResponse",
 	"MsgDeviceLogsError",
 	"MsgRequestBackfillSlot",
+	"MsgRequestDiscoverySlot",
 	"MsgMetricBackfillBatch",
 	"MsgLocalHistoryResponse",
 	"MsgMaintenanceApplied",

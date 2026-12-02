@@ -64,6 +64,11 @@ func (a *AgentConn) acceptedTelemetry(msgType protocol.ControlMessageType) bool 
 // persistTelemetry runs fn on a bounded slot goroutine so a slow store never stalls the read
 // loop, and reports whether fn was started; a failure drops one per message the write carries.
 func (a *AgentConn) persistTelemetry(ctx context.Context, msgs int, fn func(context.Context, dbtx.Tenant) error) bool {
+	return a.persistWithin(ctx, msgs, telemetryPersistTimeout, fn)
+}
+
+// persistWithin is persistTelemetry with fn given limit to finish.
+func (a *AgentConn) persistWithin(ctx context.Context, msgs int, limit time.Duration, fn func(context.Context, dbtx.Tenant) error) bool {
 	tenant, ok := dbtx.TenantFromContext(ctx)
 	if !ok {
 		a.dropTelemetryN(msgs, "tenant_missing")
@@ -76,7 +81,7 @@ func (a *AgentConn) persistTelemetry(ctx context.Context, msgs int, fn func(cont
 	case a.telemetrySlots <- struct{}{}:
 		go func() {
 			defer func() { <-a.telemetrySlots }()
-			jobCtx, cancel := context.WithTimeout(ctx, telemetryPersistTimeout)
+			jobCtx, cancel := context.WithTimeout(ctx, limit)
 			defer cancel()
 			if err := fn(jobCtx, tenant); err != nil {
 				a.dropTelemetryN(msgs, "persist_failed", "error", err)

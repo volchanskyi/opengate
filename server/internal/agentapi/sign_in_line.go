@@ -39,13 +39,23 @@ func signInLineSize(processorShare float64) (inProgress int, promisedPerSecond f
 }
 
 // comeBackWait is a whole number of seconds from nought to comeBackWithinSeconds, drawn evenly,
-// so a turned-away crowd returns spread over the line's length; a failed draw waits the most.
+// so a turned-away crowd returns spread over the line's length.
 func comeBackWait() uint32 {
-	n, err := rand.Int(rand.Reader, big.NewInt(comeBackWithinSeconds+1))
+	return drawSeconds(0, comeBackWithinSeconds)
+}
+
+// drawSeconds is a whole number of seconds from least to most, drawn evenly; a failed draw waits
+// the most.
+func drawSeconds(least, most uint32) uint32 {
+	n, err := rand.Int(rand.Reader, new(big.Int).SetUint64(uint64(most-least)+1))
 	if err != nil {
-		return comeBackWithinSeconds
+		return most
 	}
-	return uint32(min(n.Uint64(), comeBackWithinSeconds))
+	drawn := n.Uint64()
+	if drawn > math.MaxUint32 {
+		return most
+	}
+	return least + uint32(drawn)
 }
 
 // newSignInLineFor sizes a line for the processor share, every processor when it is zero, and

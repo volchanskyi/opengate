@@ -132,7 +132,7 @@ func deferThenGrant(t *testing.T, codec *protocol.Codec, deferrals, batches int)
 	var replies bytes.Buffer
 	for i := 0; i < deferrals; i++ {
 		writeControl(t, codec, &replies, &protocol.ControlMessage{
-			Type: protocol.MsgDeferBackfill, RetryAfter: 0,
+			Type: protocol.MsgDeferBackfill, RetryAfterSecs: 0,
 		})
 	}
 	writeControl(t, codec, &replies, &protocol.ControlMessage{Type: protocol.MsgGrantBackfill})
@@ -169,7 +169,7 @@ func TestAPersistentMachineStopsAskingEventually(t *testing.T) {
 	var replies bytes.Buffer
 	for i := 0; i < maxDeferrals+5; i++ {
 		writeControl(t, codec, &replies, &protocol.ControlMessage{
-			Type: protocol.MsgDeferBackfill, RetryAfter: 0,
+			Type: protocol.MsgDeferBackfill, RetryAfterSecs: 0,
 		})
 	}
 	stream := &pipeStream{r: &replies, w: &bytes.Buffer{}}
@@ -186,7 +186,7 @@ func TestADeferredMachineStopsAskingWhenTheRunWindsDown(t *testing.T) {
 	var replies bytes.Buffer
 	for i := 0; i < 3; i++ {
 		writeControl(t, codec, &replies, &protocol.ControlMessage{
-			Type: protocol.MsgDeferBackfill, RetryAfter: 30,
+			Type: protocol.MsgDeferBackfill, RetryAfterSecs: 30,
 		})
 	}
 	stream := &pipeStream{r: &replies, w: &bytes.Buffer{}}

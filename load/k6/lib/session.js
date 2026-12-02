@@ -133,6 +133,59 @@ export function registerTechnicians(baseUrl, prefix, count) {
   return technicians;
 }
 
+/** The administrators' security group, whose members alone read a machine's raw log. */
+const ADMINISTRATORS_GROUP = "00000000-0000-0000-0000-000000000001";
+
+/** Signs `email` in from address `n` and returns its token. Throws on any status but 200. */
+function logIn(baseUrl, email, password, n) {
+  const resp = http.post(`${baseUrl}/api/v1/auth/login`, JSON.stringify({ email, password }), {
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": addressOf(n) },
+  });
+  if (resp.status !== 200) {
+    throw new Error(`setup: login returned ${resp.status}: ${resp.body}`);
+  }
+  const token = resp.json("token");
+  if (!token) {
+    throw new Error("setup: login returned no token");
+  }
+  return token;
+}
+
+/**
+ * Has `admin` add each technician to the administrators' group, then signs each in again, since a
+ * session states administrator from the sign-in after the change. Throws on any refused step.
+ */
+export function promoteToAdministrators(baseUrl, technicians, admin) {
+  const adminToken = logIn(baseUrl, admin.email, admin.password, 0);
+  return technicians.map((technician, i) => {
+    const n = i + 1;
+    const me = http.get(`${baseUrl}/api/v1/users/me`, {
+      headers: { Authorization: `Bearer ${technician.token}`, "X-Forwarded-For": addressOf(n) },
+    });
+    if (me.status !== 200) {
+      throw new Error(`setup: reading the technician returned ${me.status}: ${me.body}`);
+    }
+    const added = http.post(
+      `${baseUrl}/api/v1/security-groups/${ADMINISTRATORS_GROUP}/members`,
+      JSON.stringify({ user_id: me.json("id") }),
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`,
+          "X-Forwarded-For": addressOf(0),
+        },
+      }
+    );
+    if (added.status !== 204) {
+      throw new Error(`setup: adding an administrator returned ${added.status}: ${added.body}`);
+    }
+    return {
+      token: logIn(baseUrl, technician.email, LOAD_TEST_PASSWORD, n),
+      email: technician.email,
+    };
+  });
+}
+
 // The accounts the leg signed in before its walk, read at init from the file it named.
 const SIGNED_IN = __ENV.LOADTEST_TECHNICIANS ? JSON.parse(open(__ENV.LOADTEST_TECHNICIANS)) : null;
 

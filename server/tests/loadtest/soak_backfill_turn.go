@@ -57,7 +57,7 @@ func awaitSlot(ctx context.Context, codec *protocol.Codec, stream soakStream, op
 			return turnAnswer{ending: endedToldToWait, waits: asked + 1}, nil
 		}
 
-		if !waitToAskAgain(ctx, decision.RetryAfter) {
+		if !waitToAskAgain(ctx, decision.RetryAfterSecs) {
 			return turnAnswer{ending: endedRun, waits: asked + 1}, nil
 		}
 	}

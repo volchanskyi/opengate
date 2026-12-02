@@ -154,6 +154,7 @@ func NewRealClock() Clock { return realClock{} }
 // holds there for the rest of the phase, and reports what happened.
 func runOnePhase(phase Phase, from int, fleet Fleet, clock Clock, readings PhaseReadings) (PhaseResult, error) {
 	startedAt := clock.Now()
+	readings.Live.enter(phase.Name, startedAt)
 	// Each bracket opens before the climb and closes after the hold, covering exactly this phase.
 	closeBusy := readings.Busy.Bracket()
 	closeRoom := readings.Generator.Bracket()

@@ -996,7 +996,8 @@ mkdir -p "$alert_box/scripts"
 # shellcheck disable=SC2016 # $1 belongs to the stand-in script this line writes
 printf '#!/usr/bin/env bash\nprintf "%%s" "$1" >"%s/sent"\n' "$alert_box" >"$alert_box/scripts/telegram-alert.sh"
 chmod +x "$alert_box/scripts/telegram-alert.sh"
-(cd "$alert_box" && JOB_STATUS=failure FINDING=0 ALERT_TEXT="" NOT_STARTED="$refused" \
+# A refused night fails the drill job, and the publish job still succeeds having nothing to publish.
+(cd "$alert_box" && JOB_STATUS=success DRILL_STATUS=failure FINDING=0 ALERT_TEXT="" NOT_STARTED="$refused" \
   RUN_URL=https://example.test/run bash -e -o pipefail -c "$(grep -v $'^ENV\t' <<<"$alert_step")") \
   >/dev/null 2>&1 || true
 assert_contains "the alert for a night staging refused quotes why" "$refused" \

@@ -270,9 +270,9 @@ func (a *AgentConn) SendCertificateIssued(ctx context.Context, certDER []byte, b
 // SendCertificateRefused refuses a renewal request, with seconds to wait before the next.
 func (a *AgentConn) SendCertificateRefused(ctx context.Context, reason string, retryAfter uint32) error {
 	return a.sendControl(&protocol.ControlMessage{
-		Type:       protocol.MsgCertificateRefused,
-		Reason:     reason,
-		RetryAfter: retryAfter,
+		Type:           protocol.MsgCertificateRefused,
+		Reason:         reason,
+		RetryAfterSecs: retryAfter,
 	})
 }
 

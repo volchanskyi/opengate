@@ -41,6 +41,8 @@ pub(super) type OpenBlockTable<'txn> = redb::Table<'txn, (u32, i64), &'static [u
 
 pub(super) const META: TableDefinition<&str, u64> = TableDefinition::new("meta");
 pub(super) const META_VERSION: &str = "format_version";
+/// The fingerprint of the last inventory the server confirmed it stores.
+pub(super) const META_DISCOVERY: &str = "discovery_fingerprint";
 pub(super) const T0: BlockTable = TableDefinition::new("t0_raw");
 pub(super) const T1: BlockTable = TableDefinition::new("t1_min");
 pub(super) const T2: BlockTable = TableDefinition::new("t2_hour");

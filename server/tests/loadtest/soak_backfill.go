@@ -46,7 +46,7 @@ func answerResendRequest(ctx context.Context, codec *protocol.Codec, stream soak
 	if opts.backfillBatches <= 0 && opts.backfillGap <= 0 {
 		return nil
 	}
-	if !waitToAskAgain(ctx, msg.RetryAfter) {
+	if !waitToAskAgain(ctx, msg.RetryAfterSecs) {
 		return nil
 	}
 	opts.backfillBatches = 0
@@ -139,7 +139,7 @@ func sendBackfillBatch(codec *protocol.Codec, stream soakStream, samples []proto
 		case protocol.MsgMetricBackfillAck:
 			return batchStored, 0, nil
 		case protocol.MsgDeferBackfill:
-			return batchDeferred, reply.RetryAfter, nil
+			return batchDeferred, reply.RetryAfterSecs, nil
 		}
 	}
 }

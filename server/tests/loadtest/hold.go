@@ -50,7 +50,9 @@ func proveConnection(ctx context.Context, codec *protocol.Codec, stream soakStre
 	}
 
 	nextBeat := time.Now().Add(holdHeartbeatInterval)
-	answered := 0
+	turn := &inventoryTurn{call: opts.inventory}
+	windows := newLiveWindows(opts.live)
+	defer func() { windows.close(time.Now()) }()
 	// Each machine sends at its own second of the period, so a fleet that came back together
 	// arrives evenly through it.
 	nextWindow := time.Now()
@@ -68,21 +70,21 @@ func proveConnection(ctx context.Context, codec *protocol.Codec, stream soakStre
 			}
 			nextBeat = time.Now().Add(holdHeartbeatInterval)
 		}
-		if payload, epoch := opts.inventory.due(answered); payload != nil {
-			if err := codec.WriteFrame(stream, protocol.FrameControl, payload); err != nil {
-				return fmt.Errorf("%w: %w", ErrHeldPeerGone, err)
+		if turn.due(time.Now()) {
+			if err := askForInventoryTurn(codec, stream); err != nil {
+				return err
 			}
-			answered = epoch
-			opts.inventory.noteSent()
 		}
 		wait := min(holdReadSlice, remaining)
+		if deferred := turn.until(time.Now()); deferred > 0 {
+			wait = min(wait, deferred)
+		}
 		if opts.liveEvery > 0 {
-			if !time.Now().Before(nextWindow) {
-				if err := sendLiveWindow(codec, stream, opts); err != nil {
-					return err
-				}
-				nextWindow = nextWindow.Add(opts.liveEvery)
+			next, err := windows.sendDue(codec, stream, nextWindow, opts.liveEvery)
+			if err != nil {
+				return err
 			}
+			nextWindow = next
 			wait = min(wait, time.Until(nextWindow))
 		}
 
@@ -95,6 +97,16 @@ func proveConnection(ctx context.Context, codec *protocol.Codec, stream soakStre
 				continue
 			}
 			return fmt.Errorf("hold open: %w", err)
+		}
+		if msg.Type == protocol.MsgLiveWindowStored {
+			windows.confirmed(msg.TS, time.Now())
+		}
+		turned, err := answerTurn(codec, stream, turn, msg)
+		if err != nil {
+			return err
+		}
+		if turned {
+			continue
 		}
 		if err := answerServerFrame(ctx, codec, stream, opts, msg); err != nil {
 			return err
@@ -213,10 +225,9 @@ func joinRequestedSession(msg *protocol.ControlMessage, counter *atomic.Int64, h
 // relaySessionLifetime bounds one simulated session so no goroutine echoes into an unread pipe.
 const relaySessionLifetime = 5 * time.Minute
 
-// sendLiveWindow writes a window stamped at its send second, past the arrival window's ten-second
-// floor.
-func sendLiveWindow(codec *protocol.Codec, w io.Writer, _ loadOptions) error {
-	ts := time.Now().Unix()
+// sendLiveWindow writes a window stamped ts, the second it was due to leave; windows a period apart
+// clear the arrival window's ten-second floor.
+func sendLiveWindow(codec *protocol.Codec, w io.Writer, ts int64) error {
 	payload, err := codec.EncodeControl(buildDefaultMetricWindow(ts))
 	if err != nil {
 		return fmt.Errorf("encode live window: %w", err)

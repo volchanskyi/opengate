@@ -137,12 +137,14 @@ func run() int {
 	sessionsJoined := &atomic.Int64{}
 	helpers := &helperTally{}
 	catchUp := &catchUpTally{}
+	liveSent := &liveTally{}
 	inventory := &inventoryCall{}
 
 	opts := loadOptions{
 		sessionsJoined:          sessionsJoined,
 		helpers:                 helpers,
 		catchUp:                 catchUp,
+		live:                    liveSent,
 		defaultTelemetry:        *defaultTelemetry,
 		telemetryCycles:         *telemetryCycles,
 		metricWindows:           *metricWindows,
@@ -251,6 +253,7 @@ func run() int {
 			Network:      NewNetworkDrops(*targetNetCounters),
 			Registration: NewPhaseRegistration(*metricsURL),
 			Inventory:    NewInventoryBurst(inventory, *metricsURL),
+			Live:         liveSent,
 		}, filer, clock, venue)
 	totalDur := time.Since(start)
 	live := liveAcceptanceOver(liveAtStart, readLiveAcceptance(*metricsURL))
@@ -301,6 +304,7 @@ func run() int {
 		Helper:               helpers.count(),
 		CatchUp:              catchUp.count(),
 		LiveAcceptance:       live,
+		LiveFromMachine:      liveSent.count(),
 		Conservation: TargetConservation{
 			Start: targetAtStart,
 			End:   targetAtEnd,
@@ -319,6 +323,7 @@ func run() int {
 	printLeakTrail(bundle.Leak)
 	writeCatchUp(os.Stdout, bundle.CatchUp)
 	writeLiveAcceptance(os.Stdout, bundle.LiveAcceptance)
+	writeLiveFromMachine(os.Stdout, bundle.LiveFromMachine)
 
 	for _, reason := range bundle.Verdict.Reasons {
 		fmt.Printf("::error::%s\n", reason)

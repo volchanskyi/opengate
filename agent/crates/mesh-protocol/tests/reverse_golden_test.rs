@@ -255,10 +255,10 @@ fn reverse_golden_defer_backfill() {
     let frame = decode_frame("go_control_defer_backfill.bin");
     match frame {
         Frame::Control(ControlMessage::DeferBackfill {
-            retry_after,
+            retry_after_secs,
             since_ts,
         }) => {
-            assert_eq!(retry_after, 30);
+            assert_eq!(retry_after_secs, 30);
             assert_eq!(since_ts, 0, "a plain deferral asks for nothing again");
         }
         other => panic!("expected DeferBackfill, got {:?}", other),
@@ -270,10 +270,10 @@ fn reverse_golden_defer_backfill_since() {
     let frame = decode_frame("go_control_defer_backfill_since.bin");
     match frame {
         Frame::Control(ControlMessage::DeferBackfill {
-            retry_after,
+            retry_after_secs,
             since_ts,
         }) => {
-            assert_eq!(retry_after, 17);
+            assert_eq!(retry_after_secs, 17);
             assert_eq!(
                 since_ts, 1_699_999_970,
                 "a re-send request names where to send again from"

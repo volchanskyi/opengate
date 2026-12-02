@@ -35,9 +35,9 @@ func (a *AgentConn) SendResendRequest(_ context.Context, since time.Time, retryA
 		return err
 	}
 	return a.sendControl(&protocol.ControlMessage{
-		Type:       protocol.MsgDeferBackfill,
-		RetryAfter: clampNonNegativeUint32(int(max(retryAfter, minRetryAfter) / time.Second)),
-		SinceTS:    since.Unix(),
+		Type:           protocol.MsgDeferBackfill,
+		RetryAfterSecs: clampNonNegativeUint32(int(max(retryAfter, minRetryAfter) / time.Second)),
+		SinceTS:        since.Unix(),
 	})
 }
 

@@ -41,14 +41,16 @@ fn decode_go_golden(name: &str) -> ControlMessage {
 
 #[test]
 fn come_back_later_golden() {
-    let frame = Frame::Control(ControlMessage::ComeBackLater { retry_after: 17 });
+    let frame = Frame::Control(ControlMessage::ComeBackLater {
+        retry_after_secs: 17,
+    });
     golden_check("control_come_back_later.bin", &frame.encode().unwrap());
 }
 
 #[test]
 fn go_come_back_later_decodes_with_its_wait() {
     match decode_go_golden("go_control_come_back_later.bin") {
-        ControlMessage::ComeBackLater { retry_after } => assert_eq!(retry_after, 17),
+        ControlMessage::ComeBackLater { retry_after_secs } => assert_eq!(retry_after_secs, 17),
         other => panic!("expected ComeBackLater, got {other:?}"),
     }
 }
@@ -56,7 +58,7 @@ fn go_come_back_later_decodes_with_its_wait() {
 #[test]
 fn go_come_back_later_with_no_wait_decodes_as_at_once() {
     match decode_go_golden("go_control_come_back_later_min.bin") {
-        ControlMessage::ComeBackLater { retry_after } => assert_eq!(retry_after, 0),
+        ControlMessage::ComeBackLater { retry_after_secs } => assert_eq!(retry_after_secs, 0),
         other => panic!("expected ComeBackLater, got {other:?}"),
     }
 }
@@ -66,5 +68,10 @@ fn a_bare_come_back_later_decodes() {
     let map: BTreeMap<&str, &str> = [("type", "ComeBackLater")].into_iter().collect();
     let bytes = rmp_serde::to_vec_named(&map).expect("encode probe map");
     let msg: ControlMessage = rmp_serde::from_slice(&bytes).expect("a bare shape decodes");
-    assert_eq!(msg, ControlMessage::ComeBackLater { retry_after: 0 });
+    assert_eq!(
+        msg,
+        ControlMessage::ComeBackLater {
+            retry_after_secs: 0
+        }
+    );
 }

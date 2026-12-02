@@ -680,8 +680,8 @@ jobs:
       - uses: ./.github/actions/setup-pinned-tools
 
       - name: Send Telegram alert
-        # Says which of the three the publish job met. A refused send fails this job alone, so the
-        # verdict the gate reads stays the run's.
+        # Reads the drill job's own result beside the publish job's, which succeeds on a night that
+        # measured nothing. A refused send fails this job alone, so the gate's verdict stays the run's.
         if: always()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.DEPLOY_TELEGRAM_BOT_TOKEN }}
@@ -690,22 +690,24 @@ jobs:
           ALERT_TEXT: ${{ needs.publish.outputs.alert_text }}
           NOT_STARTED: ${{ needs.network-drill.outputs.not_started }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DRILL_STATUS: ${{ needs.network-drill.result }}
           JOB_STATUS: ${{ needs.publish.result }}
         run: |
           set -euo pipefail
           # A cancel is what skips the publish job once the run it reads has finished.
           if [ "$JOB_STATUS" = "skipped" ]; then JOB_STATUS="cancelled before publishing"; fi
-          if [ "$JOB_STATUS" = "success" ] && [ "${FINDING:-0}" != "1" ]; then
-            echo "No alert sent: the run finished and found nothing."
-            exit 0
-          fi
           if [ "${FINDING:-0}" = "1" ]; then
             MSG="$(printf '%s\n\nRun: %s\nTrend: Grafana dashboard "Network Drill Trends" (opengate-network-drill-trend)' "$ALERT_TEXT" "$RUN_URL")"
           elif [ -n "${NOT_STARTED:-}" ]; then
             MSG="$(printf 'Network drill: the night did not start: %s. Nothing was measured.\n\nRun: %s' \
               "$NOT_STARTED" "$RUN_URL")"
+          elif [ "$DRILL_STATUS" = "success" ] && [ "$JOB_STATUS" = "success" ]; then
+            echo "No alert sent: the run finished and found nothing."
+            exit 0
           else
+            STATUS="$DRILL_STATUS"
+            if [ "$STATUS" = "success" ]; then STATUS="$JOB_STATUS"; fi
             MSG="$(printf 'Network drill: the night did not finish (%s), so nothing was measured.\n\nRun: %s' \
-              "$JOB_STATUS" "$RUN_URL")"
+              "$STATUS" "$RUN_URL")"
           fi
           scripts/telegram-alert.sh "$MSG"

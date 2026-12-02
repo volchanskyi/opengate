@@ -170,6 +170,14 @@ A group whose tool stops answering on the machine, such as the container list
 behind a stuck Docker service, reads empty until the tool answers again; the
 rest of the inventory keeps updating.
 
+The agent looks over the machine every half hour and sends its software list only
+when something changed since the list the server last stored, so a reboot, a crash
+or an agent update with nothing changed sends nothing. After a change that touches
+the whole fleet, such as a patch run, the server takes the changed lists a few at a
+time: a machine's new list can arrive minutes after the change, while its live
+readings, alerts and remote sessions carry on as usual. A machine whose list the
+server does not hold is asked for it when it next connects.
+
 The tables that hold these, their retention and their tenancy rules are in
 [Database](../architecture/Database.md#device-hardware); the endpoints are in
 [API Reference](../architecture/API-Reference.md#device-inventory).

@@ -36,6 +36,8 @@ var allControlMessageTypes = []protocol.ControlMessageType{
 	protocol.MsgComeBackLater, protocol.MsgRenewCertificate,
 	protocol.MsgCertificateSigningRequest, protocol.MsgCertificateIssued, protocol.MsgCertificateRefused,
 	protocol.MsgCertificateInstalled, protocol.MsgTrustBundle,
+	protocol.MsgRequestDiscoverySlot, protocol.MsgGrantDiscovery, protocol.MsgDeferDiscovery,
+	protocol.MsgDiscoveryStored, protocol.MsgResendDiscovery,
 }
 
 // controlMessageTypes reads every ControlMessageType constant the protocol package declares.

@@ -47,9 +47,9 @@ func TestGenerateCertificateReverseGoldens(t *testing.T) {
 		CABundle: goldenBundle,
 	})
 	writeReverseControlFrame(t, dir, codec, "control_certificate_refused", &ControlMessage{
-		Type:       MsgCertificateRefused,
-		Reason:     "rate-limited",
-		RetryAfter: 3600,
+		Type:           MsgCertificateRefused,
+		Reason:         "rate-limited",
+		RetryAfterSecs: 3600,
 	})
 	writeReverseControlFrame(t, dir, codec, "control_certificate_refused_min", &ControlMessage{
 		Type: MsgCertificateRefused,

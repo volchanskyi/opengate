@@ -133,15 +133,13 @@ func TestAMachineCatchingUpAGapAdvertisesCatchUp(t *testing.T) {
 	assert.NotContains(t, agentCapabilities(loadOptions{}), protocol.CapBackfill)
 }
 
-func TestALiveWindowIsStampedWhenItIsSent(t *testing.T) {
+func TestALiveWindowIsStampedWithTheSecondItWasDue(t *testing.T) {
 	codec := &protocol.Codec{}
 	var written bytes.Buffer
-	before := time.Now().Unix()
-	require.NoError(t, sendLiveWindow(codec, &written, loadOptions{}))
-	after := time.Now().Unix()
+	due := time.Now().Add(-90 * time.Second).Unix()
+	require.NoError(t, sendLiveWindow(codec, &written, due))
 
 	window := readControl(t, codec, &written)
 	assert.Equal(t, protocol.MsgAgentMetricWindow, window.Type)
-	assert.GreaterOrEqual(t, window.TS, before, "a minute's window follows the one the machine sent on arrival")
-	assert.LessOrEqual(t, window.TS, after)
+	assert.Equal(t, due, window.TS, "a window sent late keeps the minute it measured")
 }

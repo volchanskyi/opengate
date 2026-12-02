@@ -9,8 +9,8 @@ ACTION="$REPO_ROOT/.github/actions/docker-hub-mirror/action.yml"
 SCRIPT="$REPO_ROOT/.github/actions/docker-hub-mirror/docker-hub-mirror.sh"
 WORKFLOWS="$REPO_ROOT/.github/workflows"
 
-# Every job that pulls a Docker Hub image goes through the mirror, so each job is counted; the
-# performance domains' legs all run in perf-leg-try.yml's one job.
+# Every job that pulls a Docker Hub image goes through the mirror, so each job is counted; a
+# workflow's tries share steps written once, which count once.
 EXPECTED_PULL_JOBS=11
 
 PASS=0

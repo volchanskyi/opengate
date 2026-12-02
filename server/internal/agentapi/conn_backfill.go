@@ -168,8 +168,8 @@ func (a *AgentConn) customer() uuid.UUID {
 func (a *AgentConn) deferBackfill(answer string, retry time.Duration) error {
 	a.observeBackfillAnswer(answer)
 	return a.sendControl(&protocol.ControlMessage{
-		Type:       protocol.MsgDeferBackfill,
-		RetryAfter: clampNonNegativeUint32(int(max(retry, minRetryAfter) / time.Second)),
+		Type:           protocol.MsgDeferBackfill,
+		RetryAfterSecs: clampNonNegativeUint32(int(max(retry, minRetryAfter) / time.Second)),
 	})
 }
 

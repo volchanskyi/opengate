@@ -734,21 +734,41 @@ pub enum ControlMessage {
         deadline: i64,
     },
 
-    /// Server → Agent: retry after `retry_after` seconds plus jitter; a non-zero `since_ts`
+    /// Server → Agent: retry after `retry_after_secs` seconds plus jitter; a non-zero `since_ts`
     /// (ResendRequests capability) asks for everything after that second again. Backfill-gated.
     DeferBackfill {
         #[serde(default)]
-        retry_after: u32,
+        retry_after_secs: u32,
         #[serde(default, skip_serializing_if = "is_default")]
         since_ts: i64,
     },
 
-    /// Server → Agent: the sign-in line is full; hang up and dial again after `retry_after`
+    /// Server → Agent: the sign-in line is full; hang up and dial again after `retry_after_secs`
     /// seconds plus a sub-second jitter, zero meaning at once.
     ComeBackLater {
         #[serde(default)]
-        retry_after: u32,
+        retry_after_secs: u32,
     },
+
+    /// Agent → Server: a changed inventory is ready to send, answered `GrantDiscovery` or
+    /// `DeferDiscovery`. Sent by an agent advertising the DiscoveryTurns capability.
+    RequestDiscoverySlot,
+
+    /// Server → Agent: the changed inventory may be sent now.
+    GrantDiscovery,
+
+    /// Server → Agent: every place in the inventory line is taken; ask again after
+    /// `retry_after_secs` seconds, zero meaning at once.
+    DeferDiscovery {
+        #[serde(default)]
+        retry_after_secs: u32,
+    },
+
+    /// Server → Agent: the inventory sent on this turn is stored.
+    DiscoveryStored,
+
+    /// Server → Agent: the inventory sent on this turn is not stored; ask for a turn again.
+    ResendDiscovery,
 
     /// Agent → Server: pre-rolled samples for one tier; `cursor` is the newest bucket timestamp,
     /// and the batch's range counts as confirmed only after the matching `MetricBackfillAck`.
@@ -919,13 +939,13 @@ pub enum ControlMessage {
         ca_bundle: String,
     },
 
-    /// Server → Agent: a refused request; `retry_after` is the wait in seconds before the next
+    /// Server → Agent: a refused request; `retry_after_secs` is the wait in seconds before the next
     /// one, zero meaning the next offer.
     CertificateRefused {
         #[serde(default)]
         reason: String,
         #[serde(default)]
-        retry_after: u32,
+        retry_after_secs: u32,
     },
 
     /// Agent → Server: the issued certificate is saved and in use.

@@ -59,6 +59,8 @@ type loadOptions struct {
 	inventory *inventoryCall
 	// liveEvery sends a live window each period while the machine is held; zero sends none.
 	liveEvery time.Duration
+	// live counts the live windows the server confirmed, as the machines saw it. Nil counts nothing.
+	live *liveTally
 
 	// liveSecond is the second of each minute this machine sends its live window at.
 	liveSecond int

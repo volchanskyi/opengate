@@ -102,7 +102,7 @@ func TestASignInThatLeavesAtItsSendWaitsForNoAnswer(t *testing.T) {
 func TestAMachineToldToComeBackLaterReportsTheWait(t *testing.T) {
 	codec := &protocol.Codec{}
 	var replies bytes.Buffer
-	writeControl(t, codec, &replies, &protocol.ControlMessage{Type: protocol.MsgComeBackLater, RetryAfter: 7})
+	writeControl(t, codec, &replies, &protocol.ControlMessage{Type: protocol.MsgComeBackLater, RetryAfterSecs: 7})
 
 	err := signIn(context.Background(), codec, &pipeStream{r: &replies, w: &bytes.Buffer{}}, "host-1", loadOptions{})
 

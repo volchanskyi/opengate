@@ -272,6 +272,9 @@ type Bundle struct {
 	// LiveAcceptance is how many live readings the server received and its store accepted within
 	// 5 s, by the server's own metric. Absent where the server's metrics were not read.
 	LiveAcceptance *LiveAcceptance `json:"live_acceptance,omitempty"`
+	// LiveFromMachine is how many live windows the machines sent and saw confirmed within 5 s of
+	// the second each was due to leave. Absent where no machine counted a window.
+	LiveFromMachine *LiveFromMachine `json:"live_from_machine,omitempty"`
 }
 
 // WriteTo validates the bundle and writes it into dir, returning the path. An incomplete bundle

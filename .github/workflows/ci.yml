@@ -766,9 +766,9 @@ jobs:
           GITLEAKS_VERSION: 8.21.4
         run: |
           set -euo pipefail
-          url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl --fail --retry 3 --retry-delay 5 --connect-timeout 10 --max-time 60 \
-            -sSL "$url" -o /tmp/gitleaks.tgz
+          . scripts/lib/download.sh
+          download "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            /tmp/gitleaks.tgz
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
           sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
           gitleaks version
@@ -780,9 +780,9 @@ jobs:
           HADOLINT_VERSION: 2.12.0
         run: |
           set -euo pipefail
-          url="https://github.com/hadolint/hadolint/releases/download/v${HADOLINT_VERSION}/hadolint-Linux-x86_64"
-          curl --fail --retry 3 --retry-delay 5 --connect-timeout 10 --max-time 60 \
-            -sSL "$url" -o /tmp/hadolint
+          . scripts/lib/download.sh
+          download "https://github.com/hadolint/hadolint/releases/download/v${HADOLINT_VERSION}/hadolint-Linux-x86_64" \
+            /tmp/hadolint
           chmod +x /tmp/hadolint
           sudo install -m 0755 /tmp/hadolint /usr/local/bin/hadolint
           hadolint --version
@@ -797,16 +797,16 @@ jobs:
           CONFTEST_VERSION: 0.55.0
         run: |
           set -euo pipefail
-          curl --fail --retry 3 --retry-delay 5 --connect-timeout 10 --max-time 120 \
-            -sSL "https://get.helm.sh/helm-v${HELM_VERSION}-linux-amd64.tar.gz" -o /tmp/helm.tgz
+          . scripts/lib/download.sh
+          download "https://get.helm.sh/helm-v${HELM_VERSION}-linux-amd64.tar.gz" /tmp/helm.tgz
           tar -xzf /tmp/helm.tgz -C /tmp linux-amd64/helm
           sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
-          curl --fail --retry 3 --retry-delay 5 --connect-timeout 10 --max-time 120 \
-            -sSL "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" -o /tmp/kc.tgz
+          download "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            /tmp/kc.tgz
           tar -xzf /tmp/kc.tgz -C /tmp kubeconform
           sudo install -m 0755 /tmp/kubeconform /usr/local/bin/kubeconform
-          curl --fail --retry 3 --retry-delay 5 --connect-timeout 10 --max-time 120 \
-            -sSL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" -o /tmp/conftest.tgz
+          download "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" \
+            /tmp/conftest.tgz
           tar -xzf /tmp/conftest.tgz -C /tmp conftest
           sudo install -m 0755 /tmp/conftest /usr/local/bin/conftest
           helm version --short && kubeconform -v && conftest --version
