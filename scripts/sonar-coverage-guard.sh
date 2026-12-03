@@ -8,21 +8,16 @@
 #   SONAR_BRANCH           default dev
 #   SONAR_API              default https://sonarcloud.io
 #   NEW_COVERAGE_FLOOR     local floor, default 82
-#   NEW_COVERAGE_OVERRIDE  test seam: this value stands in for the API query
 #   SCOV_BASE              git ref changed lines are compared against, default HEAD
 #   SCOV_SETTLE_RETRIES    settle polls before giving up on the analysis, default 12
 #   SCOV_SETTLE_SLEEP      seconds between settle polls, default 5
-#   SCOV_CHANGED_OVERRIDE  test seam: newline-separated changed-file list
-#   SCOV_LINES_OVERRIDE    test seam: "path:line:hits" rows standing in for the API
-#   SCOV_TOUCHED_OVERRIDE  test seam: "path:line" rows standing in for the diff
 #   SCOV_PROPERTIES        sonar-project.properties path, default the repo-root file
 #   SCOV_REPORT_ROOT       directory the coverage reports are read from, default the repo root
-#   CURL_BIN               curl binary (stubbed in tests)
 #
 # Exit codes:
 #   0  both checks clear the floor, or there is nothing to cover
 #   1  a check is below the floor
-#   2  no SONAR_TOKEN and no override, or the uploaded analysis never became queryable
+#   2  no SONAR_TOKEN, or the uploaded analysis never became queryable
 set -uo pipefail
 
 SONAR_PROJECT="${SONAR_PROJECT:-volchanskyi_opengate}"
@@ -33,14 +28,9 @@ SCOV_BASE="${SCOV_BASE:-HEAD}"
 SCOV_SETTLE_RETRIES="${SCOV_SETTLE_RETRIES:-12}"
 SCOV_SETTLE_SLEEP="${SCOV_SETTLE_SLEEP:-5}"
 SCOV_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CURL_BIN="${CURL_BIN:-curl}"
 
 scov_fetch() {
-  if [ -n "${NEW_COVERAGE_OVERRIDE:-}" ]; then
-    printf '%s' "$NEW_COVERAGE_OVERRIDE"
-    return 0
-  fi
-  "$CURL_BIN" -s -u "$SONAR_TOKEN:" \
+  curl -s -u "$SONAR_TOKEN:" \
     "$SONAR_API/api/measures/component?component=$SONAR_PROJECT&branch=$SONAR_BRANCH&metricKeys=new_coverage" \
     | jq -r '.component.measures[]? | select(.metric=="new_coverage") | (.periods[0].value // .period.value) // empty' 2>/dev/null
 }
@@ -50,8 +40,8 @@ scov_below_floor() {
 }
 
 scov_main() {
-  if [ -z "${NEW_COVERAGE_OVERRIDE:-}" ] && [ -z "${SONAR_TOKEN:-}" ]; then
-    echo "✗ sonar-coverage-guard: SONAR_TOKEN unset (and no NEW_COVERAGE_OVERRIDE)." >&2
+  if [ -z "${SONAR_TOKEN:-}" ]; then
+    echo "✗ sonar-coverage-guard: SONAR_TOKEN unset." >&2
     return 2
   fi
   local cov
@@ -136,12 +126,6 @@ scov_gate_covers() {
 }
 
 scov_changed_files() {
-  if [ -n "${SCOV_CHANGED_OVERRIDE:-}" ]; then
-    printf '%s\n' "$SCOV_CHANGED_OVERRIDE" | while IFS= read -r f; do
-      [ -n "$f" ] && scov_gate_covers "$f" && printf '%s\n' "$f"
-    done
-    return 0
-  fi
   {
     git diff --name-only "$SCOV_BASE" 2>/dev/null
     git ls-files --others --exclude-standard 2>/dev/null
@@ -167,11 +151,6 @@ scov_added_lines() {
 
 scov_changed_lines() {
   local path="$1"
-  if [ -n "${SCOV_TOUCHED_OVERRIDE:-}" ]; then
-    printf '%s\n' "$SCOV_TOUCHED_OVERRIDE" \
-      | awk -F: -v p="$path" '$1 == p && NF >= 2 { print $2 }'
-    return 0
-  fi
   if ! git cat-file -e "$SCOV_BASE:$path" 2>/dev/null; then
     [ -f "$path" ] || return 0
     awk '{ print NR }' "$path"
@@ -182,18 +161,13 @@ scov_changed_lines() {
 
 scov_line_hits() {
   local path="$1"
-  if [ -n "${SCOV_LINES_OVERRIDE:-}" ]; then
-    printf '%s\n' "$SCOV_LINES_OVERRIDE" \
-      | awk -F: -v p="$path" '$1 == p && NF >= 3 { print $2, $3 }'
-    return 0
-  fi
   # The branch holds the last finished analysis, so its hits count only where its copy of the file
   # equals the working tree's; otherwise nothing prints and the caller reads the local reports.
   local analysed
-  analysed="$("$CURL_BIN" -s -u "$SONAR_TOKEN:" \
+  analysed="$(curl -s -u "$SONAR_TOKEN:" \
     "$SONAR_API/api/sources/raw?key=$SONAR_PROJECT:$path&branch=$SONAR_BRANCH" 2>/dev/null)"
   [ -f "$path" ] && [ -n "$analysed" ] && [ "$analysed" = "$(cat "$path")" ] || return 0
-  "$CURL_BIN" -s -u "$SONAR_TOKEN:" \
+  curl -s -u "$SONAR_TOKEN:" \
     "$SONAR_API/api/sources/lines?key=$SONAR_PROJECT:$path&branch=$SONAR_BRANCH" \
     | jq -r '.sources[]? | select(has("lineHits")) | "\(.line) \(.lineHits)"' 2>/dev/null
 }

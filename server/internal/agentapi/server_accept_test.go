@@ -88,7 +88,7 @@ func newAcceptEnvTuned(t *testing.T, wrap func(device.Repository) device.Reposit
 		select {
 		case <-listening:
 		case <-time.After(5 * time.Second):
-			t.Error("the QUIC listener did not stop when its context was cancelled")
+			t.Error("the QUIC listener and its ready tasks did not stop when its context was cancelled")
 		}
 	})
 	return &acceptEnv{srv: srv, addr: addr, store: store, devices: devices, issuer: issuer, cancel: cancel}

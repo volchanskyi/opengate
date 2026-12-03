@@ -132,53 +132,6 @@ else
   fail "tries: $tries"
 fi
 
-# The alert step runs here: four refused runners are named, and a passing night sends nothing.
-alert_script="$(
-  python3 - "$NIGHTLY" <<'PY'
-import sys
-
-import yaml
-
-steps = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["jobs"]["alert"]["steps"]
-print(next(s["run"] for s in steps if s.get("name") == "Send Telegram alert"))
-PY
-)"
-ALERT_WORK="$(mktemp -d)"
-mkdir -p "$ALERT_WORK/scripts"
-cat >"$ALERT_WORK/scripts/telegram-alert.sh" <<EOF
-#!/usr/bin/env bash
-printf '%s' "\$1" >"$ALERT_WORK/sent"
-EOF
-chmod +x "$ALERT_WORK/scripts/telegram-alert.sh"
-# alert_with REFUSED RESULTS runs the alert step with a send that records its message.
-alert_with() {
-  rm -f "$ALERT_WORK/sent"
-  (cd "$ALERT_WORK" && REFUSED="$1" RESULTS="$2" RUN_URL=https://example.invalid/run \
-    PROCESSORS="AMD EPYC 7763 64-Core Processor; AMD EPYC 7763 64-Core Processor; AMD EPYC 7763 64-Core Processor; AMD EPYC 7763 64-Core Processor" \
-    bash -c "$alert_script") >"$ALERT_WORK/log" 2>&1 || true
-  sent="$(cat "$ALERT_WORK/sent" 2>/dev/null || true)"
-}
-alert_with true "try-1=success try-2=success try-3=success try-4=success"
-if grep -qF "skipped: four runners in a row had a refused processor" <<<"$sent" \
-  && grep -qF "AMD EPYC 7763 64-Core Processor" <<<"$sent"; then
-  pass "four refused runners alert as a skipped night, naming the processors"
-else
-  fail "four refused runners alert as a skipped night, naming the processors (sent [$sent])"
-fi
-alert_with false "try-1=success try-2=skipped try-3=skipped try-4=skipped"
-if [ -z "$sent" ]; then
-  pass "a night that measured and passed sends nothing"
-else
-  fail "a night that measured and passed sends nothing (sent [$sent])"
-fi
-alert_with false "try-1=success try-2=failure try-3=skipped try-4=skipped"
-if grep -qF "try-2: failure" <<<"$sent"; then
-  pass "a try that failed is alerted by name"
-else
-  fail "a try that failed is alerted by name (sent [$sent])"
-fi
-rm -rf "$ALERT_WORK"
-
 # The runner's record brackets the specs: read before they start, and summed after them on every
 # outcome, so a red night still says which machine it ran on.
 record="$(

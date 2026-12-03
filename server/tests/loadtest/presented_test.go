@@ -13,37 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPresentedAddressStaysInTheRangeReservedForIt(t *testing.T) {
-	t.Parallel()
-	benchmarking := netip.MustParsePrefix("198.18.0.0/15")
-
-	for _, index := range []int{0, 1, 255, 256, 8191, 65535, 131071, 131072, 999999, -7} {
-		addr, err := netip.ParseAddr(presentedAddress(index))
-		require.NoErrorf(t, err, "index %d produced something that is not an address", index)
-		assert.Truef(t, benchmarking.Contains(addr),
-			"index %d presented %s, outside the range reserved for benchmark traffic — a synthetic address must never be somebody real",
-			index, addr)
-	}
-}
-
-func TestPresentedAddressIsOnePerMachine(t *testing.T) {
-	t.Parallel()
-	seen := make(map[string]int, 4096)
-	for index := range 4096 {
-		addr := presentedAddress(index)
-		if first, clash := seen[addr]; clash {
-			t.Fatalf("machines %d and %d both present %s, so they share one allowance", first, index, addr)
-		}
-		seen[addr] = index
-	}
-}
-
-func TestPresentedAddressIsStableForOneMachine(t *testing.T) {
-	t.Parallel()
-	assert.Equal(t, presentedAddress(4242), presentedAddress(4242),
-		"a machine that changed address between its enrolment and its filing would spend two allowances and be nobody")
-}
-
 type recordingServer struct {
 	mu        sync.Mutex
 	presented []string

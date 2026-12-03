@@ -3,7 +3,7 @@
 
 set -euo pipefail
 
-repo_root="$(cd "${1:-$(dirname "${BASH_SOURCE[0]}")/..}" && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scan_roots=(
   "$repo_root/.github/workflows"
   "$repo_root/.github/actions"
@@ -11,7 +11,6 @@ scan_roots=(
 )
 excluded_files=(
   "$repo_root/scripts/no-vm-ssh-guard.sh"
-  "$repo_root/scripts/tests/no-vm-ssh-guard.test.sh"
 )
 files=()
 

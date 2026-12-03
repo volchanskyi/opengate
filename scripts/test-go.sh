@@ -83,13 +83,5 @@ if [ -z "${VICTORIAMETRICS_TEST_URL:-}" ]; then
   export VICTORIAMETRICS_TEST_URL="http://127.0.0.1:$VM_PORT"
 fi
 
-# GO_TEST_CMD exists so the provisioning contract is testable without running the
-# real suite; `make test-go` leaves it unset.
-if [ -n "${GO_TEST_CMD:-}" ]; then
-  rc=0
-  "$GO_TEST_CMD" || rc=$?
-  exit "$rc"
-fi
-
 cd "$ROOT/server" || exit 1
 go test -race -timeout 5m ./...

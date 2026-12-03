@@ -5,8 +5,11 @@
 (write time) and
 [`scripts/tests/test-value.test.sh`](../../scripts/tests/test-value.test.sh)
 (gauntlet shell-tests step), both over
-[`scripts/test-value-check.sh`](../../scripts/test-value-check.sh).
-**No bypass.**
+[`scripts/test-value-check.sh`](../../scripts/test-value-check.sh), and
+[`.claude/hooks/pretooluse-write-guard.sh`](../hooks/pretooluse-write-guard.sh)
+(a test of a hook, skill or script), and
+[`scripts/harness-test-check.py`](../../scripts/harness-test-check.py) (a harness unit
+test of glue: the write guard and the gauntlet). **No bypass.**
 
 Companion to [`tests-determinism.md`](tests-determinism.md), which governs
 whether a test runs. This governs what it runs against.
@@ -30,10 +33,9 @@ whether a test runs. This governs what it runs against.
 
 - A global or prototype reassignment is restored in a `try`/`finally`, an
   `afterEach` or an `afterAll`.
-- A test writes nothing into the CI job running it.
-  [`shell-quality.sh test`](../../scripts/shell-quality.sh) hands each shell
-  test step summary, output, environment and path files of its own, and fails
-  one that writes to them.
+- A shell test leaves the repository as it found it.
+  [`shell-quality.sh test`](../../scripts/shell-quality.sh) fails one that
+  changes, adds or deletes a file.
 - Reference shape: `web/src/features/devices/DeviceList.test.tsx`.
 
 ### A test asserts behaviour the product has
@@ -46,17 +48,46 @@ Two classes are deleted on sight:
 - **A test of behaviour that does not exist** — pinning a documented no-op, or
   asserting a third-party library's own behaviour.
 
+### No test for a hook, skill or script
+
+- A hook, skill or script that misbehaves is fixed to do what it was built for.
+  A test that pins what it does today keeps a wrong behaviour green.
+- No test runs a hook, skill or script on made-up input: a temporary
+  directory, a stand-in command on `PATH`, a value written into the test, or
+  input piped in. The Go checkers under `scripts/` are scripts.
+- A check that reads the real repository stays: workflows, charts, profiles,
+  docs and code. So does a check's demonstration of its own logic.
+- A check of the infrastructure itself stays: charts, alert rules, scrape
+  configuration. A script that runs the infrastructure handles its own edge
+  cases.
+- A script is proven by running it for real: in the gauntlet, a nightly or a
+  hand run.
+- A switch a script carries only so a test can swap in a fake goes with the
+  test.
+- Product tests stand apart from this rule: `server/`, `agent/`, `web/` and the
+  agent installer's test. The harness folders follow the next rule.
+
+### A harness unit test covers complex harness code
+
+- The test harness and automation folders are listed once, in
+  [`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh).
+- A unit test there calls a harness function with six or more paths through it, as
+  PMAT counts them, itself or through a helper in a test file. Five paths or fewer is
+  glue, and glue goes untested: it sits inside CRAP's line of 30 with no test at all.
+- A test that reads committed files outside its own folder, or the server binary's
+  packages, checks the repository and stays: the load profiles, the shipped
+  binary's dependencies, the agent's and the protocol's files.
+- The scanners that ask for tests skip these folders. The TDD gate reads them as
+  neither source nor test. Sonar and the Go coverage floor read the server's test
+  kits as test code. Nightly mutation testing leaves them out. PMAT grades them as
+  any code.
+- The check reads Go. The other harness folders hold no unit tests.
+
 ### A fake of an outside tool behaves as the tool does on the point under test
 
-A fake that is kinder than the tool passes code the tool fails. Each fake below
-holds the tool's behaviour on the point its test is about:
+A fake that is kinder than the tool passes code the tool fails. The fake holds
+the tool's behaviour on the point its test is about:
 
-- **sudo** resets the environment unless asked to keep it, and sets its own
-  `PATH` either way
-  ([`loadtest-generator-share.test.sh`](../../scripts/tests/loadtest-generator-share.test.sh)).
-- **go test** prints `goos`, `pkg` and `cpu` lines around its results, which
-  benchstat reads as labels
-  ([`benchmark-anchor.test.sh`](../../scripts/tests/benchmark-anchor.test.sh)).
 - **The kernel's processor counters** move only as time passes
   ([`safety_test.go`](../../server/tests/loadtest/safety_test.go)).
 
@@ -93,6 +124,30 @@ Over web test files, judged on the content the tool call would produce:
 2. **A global or prototype reassignment with no restore**, where a restore is an
    assignment to the same target inside a `finally`, an `afterEach` or an
    `afterAll`.
+
+## What the write guard refuses
+
+Under `scripts/`, `deploy/`, `.github/`, `.claude/` and `load/`:
+
+1. **A Go, Python or JavaScript test file.** It sits beside the hook, skill or
+   script it would exercise.
+2. **A shell test whose added lines run a hook, skill or script on made-up
+   input.** A run names a file under `scripts/`, `deploy/scripts/`,
+   `deploy/router/`, `.github/scripts/`, `.github/actions/`, `.claude/hooks/`,
+   `.claude/skills/` or `load/k6/` as the command or as an argument to one
+   that is no reader. Made-up input is a temporary directory or a stand-in
+   `PATH` anywhere in the file, or a written-out value, a pipe or a
+   here-document on the run itself.
+
+Lines already in the file are left alone, so a kept check keeps its lines. The
+guard has no test of its own.
+
+In the Go harness folders of [`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh):
+
+3. **A test the write adds or changes that calls only glue**, as
+   [`harness-test-check.py`](../../scripts/harness-test-check.py) judges it. The
+   gauntlet runs the same check over every harness test, so a test whose code a
+   refactor made simple is named too.
 
 Everything else above is applied by the reviewer, not matched by a script.
 

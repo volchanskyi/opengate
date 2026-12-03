@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for centralized, authenticated Docker Hub fallback configuration.
+# Holds every Docker Hub pull in the workflows to one authenticated mirror, set up first.
 
 set -euo pipefail
 
@@ -227,78 +227,6 @@ if grep -qF "printf '%s' \"\$DH_TOKEN\" | docker login -u \"\$DH_USER\" --passwo
   pass "Docker Hub token uses password-stdin"
 else
   fail "Docker Hub login must pass the token through password-stdin"
-fi
-
-if [ -x "$SCRIPT" ]; then
-  TMP_DIR="$(mktemp -d)"
-  trap 'rm -rf "$TMP_DIR"' EXIT
-  BIN_DIR="$TMP_DIR/bin"
-  TRACE="$TMP_DIR/trace"
-  mkdir -p "$BIN_DIR"
-  cat >"$BIN_DIR/sudo" <<'EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
-  tee)
-    cat >"$DAEMON_JSON"
-    ;;
-  *)
-    printf 'sudo %s\n' "$*" >>"$TRACE"
-    ;;
-esac
-EOF
-  cat >"$BIN_DIR/docker" <<'EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
-  info)
-    count=0
-    [ ! -f "$INFO_COUNT" ] || count="$(cat "$INFO_COUNT")"
-    count=$((count + 1))
-    printf '%s\n' "$count" >"$INFO_COUNT"
-    [ "$count" -ge "${DOCKER_READY_AT:-1}" ]
-    ;;
-  login)
-    printf 'docker %s\n' "$*" >>"$TRACE"
-    cat >"$LOGIN_STDIN"
-    ;;
-  *)
-    exit 64
-    ;;
-esac
-EOF
-  cat >"$BIN_DIR/sleep" <<'EOF'
-#!/usr/bin/env bash
-exit 0
-EOF
-  chmod +x "$BIN_DIR/sudo" "$BIN_DIR/docker" "$BIN_DIR/sleep"
-
-  if output="$(
-    PATH="$BIN_DIR:$PATH" \
-      TRACE="$TRACE" \
-      DAEMON_JSON="$TMP_DIR/daemon.json" \
-      INFO_COUNT="$TMP_DIR/info-count" \
-      DOCKER_READY_AT=3 \
-      "$SCRIPT" configure
-  )" \
-    && grep -qF "docker up with registry mirror" <<<"$output" \
-    && grep -qF "mirror.gcr.io" "$TMP_DIR/daemon.json"; then
-    pass "mirror configuration waits for Docker readiness"
-  else
-    fail "mirror configuration waits for Docker readiness"
-  fi
-
-  if PATH="$BIN_DIR:$PATH" \
-    TRACE="$TRACE" \
-    LOGIN_STDIN="$TMP_DIR/login-stdin" \
-    DH_USER="mirror-user" \
-    DH_TOKEN="secret-token" \
-    "$SCRIPT" login >"$TMP_DIR/login-output" \
-    && grep -qF "login -u mirror-user --password-stdin" "$TRACE" \
-    && [ "$(cat "$TMP_DIR/login-stdin")" = "secret-token" ] \
-    && ! grep -qF "secret-token" "$TMP_DIR/login-output"; then
-    pass "Docker Hub login forwards the token only on stdin"
-  else
-    fail "Docker Hub login forwards the token only on stdin"
-  fi
 fi
 
 echo

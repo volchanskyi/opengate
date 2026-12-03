@@ -14,13 +14,13 @@ SHELLCHECK_VERSION="$TOOL_VERSION_SHELLCHECK"
 SHFMT_VERSION="$TOOL_VERSION_SHFMT"
 JQ_VERSION="$TOOL_VERSION_JQ"
 
-SHELLCHECK_BASE_URL="${SHELLCHECK_BASE_URL:-https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}}"
+SHELLCHECK_BASE_URL="https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}"
 SHFMT_BASE_URL="${SHFMT_BASE_URL:-https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}}"
 JQ_BASE_URL="${JQ_BASE_URL:-https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}}"
-TOOLS_CACHE="${SHELL_TOOLS_CACHE:-${XDG_DATA_HOME:-$HOME/.local/share}/opengate/shell-tools}"
-BIN_DIR="${SHELL_TOOLS_BIN_DIR:-$HOME/.local/bin}"
-OS_NAME="${SHELL_TOOLS_UNAME_S:-$(uname -s)}"
-ARCH_NAME="${SHELL_TOOLS_UNAME_M:-$(uname -m)}"
+TOOLS_CACHE="${XDG_DATA_HOME:-$HOME/.local/share}/opengate/shell-tools"
+BIN_DIR="$HOME/.local/bin"
+OS_NAME="$(uname -s)"
+ARCH_NAME="$(uname -m)"
 
 log() { printf '[install-shell-tools] %s\n' "$1" >&2; }
 

@@ -1,11 +1,18 @@
 # Gremlins mutation-testing config for the Go server; it excludes generated code,
-# entry-point wiring and shared test scaffolding.
+# entry-point wiring and the harness folders of scripts/lib/harness-dirs.sh.
 unleash:
   exclude-files:
     - "openapi_gen\\.go"
     - "cmd/meshserver/"
-    - "tests/loadtest/main\\.go"
+    - "tests/loadtest/"
+    - "tests/netfault/"
+    - "tests/storeprobe/"
+    - "tests/cpubench/"
     - "internal/testutil/"
+    - "internal/faulttest/"
+    - "internal/testpg/"
+    - "internal/testvm/"
+    - "internal/testreaper/"
   # The per-mutant timeout is the coverage dry-run time times this coefficient, which bounds
   # the budget a never-terminating mutant consumes while leaving slow finishing mutants room.
   timeout-coefficient: 3

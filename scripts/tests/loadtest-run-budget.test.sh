@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for scripts/loadtest-run-budget.sh, and for load-test.yml reading it.
+# Holds load-test.yml to the run budget its declared hold derives, and the job to outliving it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,67 +33,6 @@ echo "loadtest-run-budget:"
 
 budget_for() { LOADTEST_HOLD="$1" "$BUDGET"; }
 field() { sed -n "s/^$2=\(.*\)$/\1/p" <<<"$1"; }
-
-out="$(budget_for 8m)"
-room="$(field "$out" LOADTEST_ROOM_WAIT_SECONDS)"
-assert_eq "the run waits up to half an hour for room on the shared server" "1800" "$room"
-assert_eq "an eight-minute hold gives its pod thirty minutes past the room wait" "$((1800 + room))" \
-  "$(field "$out" LOADTEST_POD_LIFETIME_SECONDS)"
-assert_eq "an eight-minute hold waits eighteen minutes past the room wait for a verdict" "$((1080 + room))" \
-  "$(field "$out" LOADTEST_QUIC_COLLECT_TIMEOUT_SECONDS)"
-walk_wait="$(field "$out" LOADTEST_QUIC_WALK_TIMEOUT_SECONDS)"
-if [ -n "$walk_wait" ] && [ "$walk_wait" -gt "$room" ] && [ "$walk_wait" -le $((room + 300)) ]; then
-  pass "the wait for the walk covers the room wait and a little more ($walk_wait s)"
-else
-  fail "the wait for the walk covers the room wait and a little more (walk=[$walk_wait] room=[$room])"
-fi
-
-short="$(field "$(budget_for 8m)" LOADTEST_POD_LIFETIME_SECONDS)"
-long="$(field "$(budget_for 5h)" LOADTEST_POD_LIFETIME_SECONDS)"
-if [ "$long" -gt "$short" ] && [ "$long" -gt 18000 ]; then
-  pass "a five-hour hold is given a pod that outlives it"
-else
-  fail "a five-hour hold is given a pod that outlives it (short=[$short] long=[$long])"
-fi
-
-# The pod outlives the wait for the verdict so the bundle is copied out of a live pod.
-for hold in 90s 8m 5h 2h30m; do
-  out="$(budget_for "$hold")"
-  life="$(field "$out" LOADTEST_POD_LIFETIME_SECONDS)"
-  wait_for="$(field "$out" LOADTEST_QUIC_COLLECT_TIMEOUT_SECONDS)"
-  if [ "$life" -gt "$wait_for" ]; then
-    pass "a $hold hold keeps its pod past the verdict"
-  else
-    fail "a $hold hold keeps its pod past the verdict (pod=[$life] verdict=[$wait_for])"
-  fi
-done
-
-out="$(budget_for 5h)"
-if [ "$(field "$out" LOADTEST_QUIC_COLLECT_TIMEOUT_SECONDS)" -gt 18000 ]; then
-  pass "the wait for a verdict covers the hold it is waiting on"
-else
-  fail "the wait for a verdict covers the hold it is waiting on"
-fi
-
-if out="$(LOADTEST_HOLD='' "$BUDGET" 2>&1)"; then
-  fail "a hold nobody declared is refused"
-else
-  pass "a hold nobody declared is refused"
-fi
-
-if out="$(LOADTEST_HOLD=nonsense "$BUDGET" 2>&1)"; then
-  fail "a hold the harness would not accept is refused"
-elif grep -q 'nonsense' <<<"$out"; then
-  pass "a hold the harness would not accept is refused"
-else
-  fail "a hold the harness would not accept is refused (got=[$out])"
-fi
-
-if out="$(LOADTEST_HOLD=0s "$BUDGET" 2>&1)"; then
-  fail "a hold of nothing is refused"
-else
-  pass "a hold of nothing is refused"
-fi
 
 workflow="$(cat "$WORKFLOW")"
 

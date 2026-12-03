@@ -7,22 +7,22 @@ on:
     inputs:
       agents:
         description: >-
-          The estate the profile draws its machines from. It has to cover the
-          profile's own highest level: a machine that cannot be given an
-          identity has not arrived, and a run short of the level it declared is
-          a mis-sized run rather than a finding about the system.
+          Devices the steady phase holds connected. The run warms up for 1
+          minute with half of them, holds them all for 8 minutes while
+          technicians work, then drains for 30 seconds. The nightly runs 500,
+          and only a run of 500 split evenly enters the nightly trend.
         required: false
         default: "500"
+        type: choice
+        options: ["500", "1000", "2000", "4000"]
       fixture:
         description: >-
-          Fleet to build before the run. The nightly builds the reference fleet;
-          the two larger ones exist for a deliberate run, because staging's
-          database shares the node root production sits on and a fleet four times
-          the size has not yet been weighed there.
+          How devices divide between customers: even across 5 to 8, or one
+          customer holding 80%. Each site holds 50 devices.
         required: false
-        default: small
+        default: even
         type: choice
-        options: [small, large, lopsided]
+        options: [even, lopsided]
 
 concurrency:
   group: load-test
@@ -239,19 +239,20 @@ jobs:
       - name: Start the QUIC fleet and hold it connected
         env:
           AGENTS: ${{ inputs.agents || '500' }}
-          FIXTURE_SIZE: ${{ inputs.fixture || 'small' }}
+          FIXTURE_SPLIT: ${{ inputs.fixture || 'even' }}
         run: |
           set -euo pipefail
           # The harness runs detached in the pod and the step returns once it offers its fleet.
           scripts/loadtest-quic-incluster.sh start -- \
             /tmp/loadtest \
               -agents="$AGENTS" \
+              -peak-agents="$AGENTS" \
               -addr="${RELEASE}-server:9090" \
               -enroll-url="$LOADTEST_BASE_URL" \
               -metrics-url="$LOADTEST_METRICS_URL" \
               -fixture-account="$LOADTEST_SERVICE_ACCOUNT" \
               -fixture-password="$LOADTEST_SERVICE_PASSWORD" \
-              -fixture-size="$FIXTURE_SIZE" \
+              -fixture-split="$FIXTURE_SPLIT" \
               -fixture-seed="$GITHUB_RUN_ID" \
               -relay-sessions \
               -hold="$LOADTEST_HOLD" \
@@ -474,7 +475,8 @@ jobs:
   publish:
     name: Publish load-test trend
     needs: [load-test]
-    if: ${{ !cancelled() }}
+    # The trend holds the nightly's fleet alone, so a hand run of another size or split stays out.
+    if: ${{ !cancelled() && (inputs.agents || '500') == '500' && (inputs.fixture || 'even') == 'even' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # This job reports only whether the trend was published; the gate job carries the regression
@@ -611,7 +613,7 @@ jobs:
   gate:
     name: Load-test regression gate
     needs: [publish]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.publish.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -656,8 +658,12 @@ jobs:
           NOT_STARTED: ${{ needs.load-test.outputs.not_started || needs.publish.outputs.not_started }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           JOB_STATUS: ${{ needs.publish.result }}
+          # A run of another size or split publishes nothing, so its own job's result is the verdict.
+          PUBLISHES: ${{ (inputs.agents || '500') == '500' && (inputs.fixture || 'even') == 'even' }}
+          RUN_STATUS: ${{ needs.load-test.result }}
         run: |
           set -euo pipefail
+          if [ "$PUBLISHES" != "true" ]; then JOB_STATUS="$RUN_STATUS"; fi
           # A cancel is what skips the publish job once the run it reads has finished.
           if [ "$JOB_STATUS" = "skipped" ]; then JOB_STATUS="cancelled before publishing"; fi
           if [ "$JOB_STATUS" = "success" ] && [ "${FINDING:-0}" != "1" ]; then

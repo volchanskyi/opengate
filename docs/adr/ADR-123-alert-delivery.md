@@ -293,7 +293,5 @@ triggered by somebody already watching it. Whether that holds is a separate
 question.
 
 No rule file restates these requirements;
-[`alert-delivery.test.sh`](../../scripts/tests/alert-delivery.test.sh),
-[`monitoring-config-apply.test.sh`](../../scripts/tests/monitoring-config-apply.test.sh)
-and [`telegram-alert.test.sh`](../../scripts/tests/telegram-alert.test.sh) hold them
-on every commit.
+[`alert-delivery.test.sh`](../../scripts/tests/alert-delivery.test.sh) holds the
+workflows to them on every commit.

@@ -5,7 +5,6 @@
 # Environment:
 #   LOADTEST_K6_POD  pod holding /tmp/k6 and the staged load/ tree (required)
 #   NAMESPACE        namespace the pod runs in (default opengate-staging)
-#   LOADTEST_K6_BIN  k6 path inside the pod (default /tmp/k6)
 #
 # Usage:
 #   loadtest-k6-incluster.sh run [k6 args...]
@@ -18,7 +17,7 @@ set -euo pipefail
 main() {
   local pod="${LOADTEST_K6_POD:-}"
   local namespace="${NAMESPACE:-opengate-staging}"
-  local pod_k6="${LOADTEST_K6_BIN:-/tmp/k6}"
+  local pod_k6=/tmp/k6
 
   if [ -z "$pod" ]; then
     echo "loadtest-k6-incluster: LOADTEST_K6_POD must name the staged k6 pod" >&2

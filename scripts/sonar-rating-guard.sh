@@ -10,16 +10,11 @@
 #   RATING_BASE              git ref changed files are compared against, default HEAD
 #   RATING_SETTLE_RETRIES    polls to wait for the upload to finish, default 12
 #   RATING_SETTLE_SLEEP      seconds between polls, default 5
-#   RATING_CHANGED_OVERRIDE  test seam: newline-separated file list, skips git
-#   RATING_ISSUES_OVERRIDE   test seam: TSV issue lines, skips the API
-#   RATING_HOTSPOTS_OVERRIDE test seam: TSV hotspot lines, skips the API
-#   RATING_PENDING_OVERRIDE  test seam: queued-task count, skips the API
-#   CURL_BIN                 curl binary (stubbed in tests)
 #
 # Exit codes:
 #   0  no blocking finding on a changed file, or nothing changed
 #   1  a blocking finding, or an analysis still being processed
-#   2  no SONAR_TOKEN and no override
+#   2  no SONAR_TOKEN
 set -uo pipefail
 
 SONAR_PROJECT="${SONAR_PROJECT:-volchanskyi_opengate}"
@@ -28,7 +23,6 @@ SONAR_API="${SONAR_API:-https://sonarcloud.io}"
 RATING_BASE="${RATING_BASE:-HEAD}"
 RATING_SETTLE_RETRIES="${RATING_SETTLE_RETRIES:-12}"
 RATING_SETTLE_SLEEP="${RATING_SETTLE_SLEEP:-5}"
-CURL_BIN="${CURL_BIN:-curl}"
 
 # server/tests holds Go the analysis reads, so a finding can land there.
 srat_is_analyzed() {
@@ -66,10 +60,6 @@ srat_blocks() {
 }
 
 srat_changed_files() {
-  if [ -n "${RATING_CHANGED_OVERRIDE+x}" ]; then
-    printf '%s\n' "$RATING_CHANGED_OVERRIDE"
-    return 0
-  fi
   {
     git diff --name-only "$RATING_BASE" 2>/dev/null
     git ls-files --others --exclude-standard 2>/dev/null
@@ -80,11 +70,7 @@ srat_changed_files() {
 
 # A non-zero queued or running count means the answers below describe an earlier upload.
 srat_pending() {
-  if [ -n "${RATING_PENDING_OVERRIDE:-}" ]; then
-    printf '%s' "$RATING_PENDING_OVERRIDE"
-    return 0
-  fi
-  "$CURL_BIN" -s -u "$SONAR_TOKEN:" \
+  curl -s -u "$SONAR_TOKEN:" \
     "$SONAR_API/api/ce/activity_status?componentKey=$SONAR_PROJECT" \
     | jq -r '((.pending // 0) + (.inProgress // 0))' 2>/dev/null
 }
@@ -104,22 +90,14 @@ srat_settled() {
 
 # Prints one TSV line per unresolved issue: path, type, severity, rule, line, message.
 srat_fetch_issues() {
-  if [ -n "${RATING_ISSUES_OVERRIDE+x}" ]; then
-    printf '%s\n' "$RATING_ISSUES_OVERRIDE"
-    return 0
-  fi
-  "$CURL_BIN" -s -u "$SONAR_TOKEN:" \
+  curl -s -u "$SONAR_TOKEN:" \
     "$SONAR_API/api/issues/search?componentKeys=$SONAR_PROJECT&branch=$SONAR_BRANCH&resolved=false&ps=500" \
     | jq -r '.issues[]? | [(.component | sub("^[^:]*:"; "")), .type, .severity, .rule, ((.line // 0) | tostring), .message] | @tsv' 2>/dev/null
 }
 
 # Prints one TSV line per hotspot awaiting review: path, line, rule.
 srat_fetch_hotspots() {
-  if [ -n "${RATING_HOTSPOTS_OVERRIDE+x}" ]; then
-    printf '%s\n' "$RATING_HOTSPOTS_OVERRIDE"
-    return 0
-  fi
-  "$CURL_BIN" -s -u "$SONAR_TOKEN:" \
+  curl -s -u "$SONAR_TOKEN:" \
     "$SONAR_API/api/hotspots/search?projectKey=$SONAR_PROJECT&branch=$SONAR_BRANCH&status=TO_REVIEW&ps=500" \
     | jq -r '.hotspots[]? | [(.component | sub("^[^:]*:"; "")), ((.line // 0) | tostring), .ruleKey] | @tsv' 2>/dev/null
 }
@@ -137,9 +115,8 @@ srat_main() {
     return 0
   fi
 
-  if [ -z "${SONAR_TOKEN:-}" ] \
-    && [ -z "${RATING_ISSUES_OVERRIDE+x}" ] && [ -z "${RATING_HOTSPOTS_OVERRIDE+x}" ]; then
-    echo "✗ sonar-rating-guard: SONAR_TOKEN unset (and no issue override)." >&2
+  if [ -z "${SONAR_TOKEN:-}" ]; then
+    echo "✗ sonar-rating-guard: SONAR_TOKEN unset." >&2
     return 2
   fi
 

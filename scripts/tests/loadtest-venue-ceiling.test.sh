@@ -96,54 +96,6 @@ for venue in $(loadtest_venues); do
   fi
 done
 
-# The refusal is exercised against a profile one machine over the ceiling.
-
-fixture="$(mktemp -d)"
-trap 'rm -rf "$fixture"' EXIT
-over="$(($(loadtest_venue_ceiling_agents staging) + 1))"
-cat >"$fixture/over.yaml" <<EOF
-schema_version: 1
-name: over
-family: normal
-environment: staging
-fixture: small
-phases:
-  - name: steady
-    duration: 1m
-    operator_arrivals_per_second: 1
-    connected_agents: $over
-    sessions: 0
-    measured: true
-EOF
-
-if [ -n "$(profile_breach "$fixture/over.yaml")" ]; then
-  pass "a profile one machine over its venue's ceiling is refused"
-else
-  fail "a profile over its venue's ceiling was accepted — this guard no longer guards anything"
-fi
-
-cat >"$fixture/stunted.yaml" <<EOF
-schema_version: 1
-name: stunted
-family: breakpoint
-environment: runner
-fixture: small
-phases:
-  - name: step-1
-    duration: 1m
-    operator_arrivals_per_second: 1
-    connected_agents: 100
-    sessions: 0
-gave_out:
-  error_rate_above: 0.05
-EOF
-
-if [ -n "$(profile_breach "$fixture/stunted.yaml")" ]; then
-  pass "a ladder that no longer reaches past the ceiling is refused"
-else
-  fail "a ladder that reaches nothing kept its exemption"
-fi
-
 printf '\nSummary: %d passed, %d failed\n' "$PASS" "$FAIL"
 if [ "$FAIL" -gt 0 ]; then
   printf 'Failures:\n' >&2

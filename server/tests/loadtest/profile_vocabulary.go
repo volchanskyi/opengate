@@ -68,6 +68,18 @@ var fixtureSizes = []FixtureSize{FixtureSmall, FixtureLarge, FixtureLopsided}
 // FixtureSizes returns every fixture size a profile may declare.
 func FixtureSizes() []FixtureSize { return append([]FixtureSize(nil), fixtureSizes...) }
 
+// FixtureSplit names how a hand run's fleet divides between its customers.
+type FixtureSplit string
+
+const (
+	// SplitEven spreads the fleet across five to eight customers.
+	SplitEven FixtureSplit = "even"
+	// SplitLopsided gives one customer most of the fleet.
+	SplitLopsided FixtureSplit = "lopsided"
+)
+
+var fixtureSplits = []FixtureSplit{SplitEven, SplitLopsided}
+
 func (p *Profile) validateVocabularies() []error {
 	var problems []error
 	if !containsValue(families, p.Family) {

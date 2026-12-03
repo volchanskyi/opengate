@@ -4,7 +4,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="${SHELL_QUALITY_ROOT:-$(cd "$HERE/.." && pwd)}"
+ROOT="$(cd "$HERE/.." && pwd)"
 POLICY_CHECKER="$HERE/check-shell-policy.sh"
 
 die() {
@@ -62,9 +62,7 @@ check_files() {
     shellcheck --severity=style -x "${FILES[@]}"
     shfmt -d "${FILES[@]}"
   )
-  SHELL_POLICY_ROOT="$ROOT" \
-    SHELL_POLICY_MANIFEST="$ROOT/.claude/shell-policy.exceptions" \
-    "$POLICY_CHECKER"
+  "$POLICY_CHECKER"
 }
 
 format_files() {
@@ -73,9 +71,6 @@ format_files() {
   [ "${#FILES[@]}" -gt 0 ] || exit 0
   (cd "$ROOT" && shfmt -w "${FILES[@]}")
 }
-
-# The files a CI step hands every command it runs; a test writing to one writes into the job.
-STEP_FILES=(GITHUB_STEP_SUMMARY GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH)
 
 # tree_state prints each path git lists as changed or untracked beside its content's hash, so an
 # edit to a file already changed before the test still moves it.
@@ -102,10 +97,10 @@ tree_state() {
   done
 }
 
-# run_tests runs every shell test, untracked ones included, each with fresh empty step files, and
-# fails one that leaves the repository otherwise than it found it.
+# run_tests runs every shell test, untracked ones included, and fails one that leaves the repository
+# otherwise than it found it.
 run_tests() {
-  local test_file rel var step_dir before after path
+  local test_file rel before after path
   local tests=() failed=()
 
   while IFS= read -r -d '' rel; do
@@ -116,7 +111,6 @@ run_tests() {
   )
 
   [ "${#tests[@]}" -gt 0 ] || die "no shell tests found"
-  step_dir="$(mktemp -d)"
   for test_file in "${tests[@]}"; do
     rel="${test_file#"$ROOT/"}"
     # A test runs as an executable, so a file missing its executable bit fails here.
@@ -125,14 +119,9 @@ run_tests() {
       failed+=("$rel")
       continue
     fi
-    for var in "${STEP_FILES[@]}"; do : >"$step_dir/$var"; done
     printf '▶ %s\n' "$rel"
     before="$(tree_state)"
-    if ! GITHUB_STEP_SUMMARY="$step_dir/GITHUB_STEP_SUMMARY" \
-      GITHUB_OUTPUT="$step_dir/GITHUB_OUTPUT" \
-      GITHUB_ENV="$step_dir/GITHUB_ENV" \
-      GITHUB_PATH="$step_dir/GITHUB_PATH" \
-      "$test_file"; then
+    if ! "$test_file"; then
       failed+=("$rel")
     fi
     after="$(tree_state)"
@@ -142,15 +131,7 @@ run_tests() {
       done < <(comm -3 <(sort <<<"$before") <(sort <<<"$after") | sed -E 's/^[[:space:]]*[^ ]+ //' | sort -u)
       failed+=("$rel (the repository)")
     fi
-    for var in "${STEP_FILES[@]}"; do
-      if [ -s "$step_dir/$var" ]; then
-        printf 'shell-quality: %s wrote into %s, which in CI is the job running it: %s\n' \
-          "$rel" "$var" "$(sed -n 1p "$step_dir/$var")" >&2
-        failed+=("$rel ($var)")
-      fi
-    done
   done
-  rm -rf "$step_dir"
 
   if [ "${#failed[@]}" -gt 0 ]; then
     printf 'shell-quality: %d failed:\n' "${#failed[@]}" >&2

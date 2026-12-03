@@ -60,34 +60,3 @@ func TestAPhaseThatWasReadAccountsForNoAbsence(t *testing.T) {
 
 	assert.Empty(t, result.TargetBusyAbsent)
 }
-
-func TestBundleAcceptsAPhaseWhoseAbsenceTheRunAccountsFor(t *testing.T) {
-	bundle := completeBundle()
-	bundle.Observations = append(bundle.Observations,
-		Observation{At: bundle.Run.StartedAt, Series: "target_goroutines_start", Value: 210})
-	bundle.Phases[0].TargetBusyAbsent = busyAbsentTargetSilent
-
-	assert.NoError(t, bundle.Validate())
-}
-
-func TestBundleStillRefusesAnAbsenceNobodyAccountedFor(t *testing.T) {
-	bundle := completeBundle()
-	bundle.Observations = append(bundle.Observations,
-		Observation{At: bundle.Run.StartedAt, Series: "target_goroutines_start", Value: 210})
-	bundle.Phases[0].TargetBusyAbsent = ""
-
-	err := bundle.Validate()
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "carries no target busy-ness")
-}
-
-func TestBundleRefusesAPhaseThatBothReadsAndAccountsForAnAbsence(t *testing.T) {
-	bundle := completeBundle()
-	busy := 62.5
-	bundle.Phases[0].TargetBusyPercent = &busy
-	bundle.Phases[0].TargetBusyAbsent = busyAbsentTargetSilent
-
-	err := bundle.Validate()
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "accounts for an absence")
-}

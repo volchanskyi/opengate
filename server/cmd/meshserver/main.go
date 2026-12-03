@@ -141,6 +141,7 @@ func main() {
 		logger.Info("agent QUIC server starting", "addr", *quicListen)
 		if err := assembly.Agents.ListenAndServe(ctx, *quicListen); err != nil {
 			logger.Error("agent server error", "error", err)
+			os.Exit(1)
 		}
 	}()
 

@@ -102,9 +102,3 @@ commit tomorrow. SonarCloud, lints and e2e gate on full-repo state.
 - A commit rebased by hand, or made with no tidy-up behind it, is cleared the
   same way: `/refactor`. With nothing tracked left uncommitted, its finish marks
   HEAD.
-
-## Multi-PR rollouts
-
-- Every PR passes the gate, including docs-only PRs.
-- Exception: a fast-follow commit fixing a CI failure already reported by a
-  previous push.

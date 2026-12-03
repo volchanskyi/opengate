@@ -1,15 +1,16 @@
 # The burst's memory fix, and the minutes its inventories take
 
-Status: active. Every point is settled with Ivan (modals and messages, 2026-11-27 to 2026-12-01); commits 1 to 3 landed (c7be3be6, ee5c4233, 63cd4586), commit 3b carries steps 18b to 18h and the diagram checker's ws 8.23.1, step 18i's rehearsal finds why machines are turned away at hello and commit 3c fixes it, and step 19's ARM run writes the promise in commit 4.
+Status: active. Commit 3c carries steps 18i to 18k and 18m to 18s: the 64 ready tasks, the load test's choices, the question layout, the rules in one place, no test for a hook, skill or script, and the harness test rule; every point is settled (Ivan, modals and messages, 2026-12-02 and 2026-12-03), and it lands through `/refactor` and the gauntlet. Commits 1 to 3b landed (c7be3be6, ee5c4233, 63cd4586, 0fd9d432), and step 19's ARM run writes the promise in commit 4.
 
 Split out of `catch-up-waits-for-sign-ins.md` as its step 1 (Ivan, modal, 2026-11-27), so a commit
 can name an active plan while that plan's later steps wait on readings. That plan's step 5, the
-machines refused at hello, moved here as steps 18i and 18j (Ivan, modal, 2026-12-01).
+machines refused at hello, moved here as steps 18i, 18j and 18m (Ivan, modal, 2026-12-01).
 
-Two numbers in this plan come from runs, each by a fixed rule stated in full where it is used, so
-neither is a choice left to the work: `discoveryStoresAtOnce` (step 17's rule over its four
-workstation runs) and `burst.yaml`'s `inventory_all_seconds` limit (step 19's rule over the ARM
-hand-run on commit 3c).
+Three numbers in this plan come from runs, each by a fixed rule stated in full where it is used, so
+none is a choice left to the work: `discoveryStoresAtOnce` (step 17's rule over its four
+workstation runs), the processor share step 18i's rehearsals run at (step 18i's rule over its own
+runs' register p95) and `burst.yaml`'s `inventory_all_seconds` limit (step 19's rule over the ARM
+hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
 
 ## Why
 
@@ -68,9 +69,10 @@ hand-run on commit 3c).
   budget watch and hands it to a goroutine of its own; the server sets no `GetConfigForClient` or
   `ConnContext`, so a full accept queue is quic-go's only refusal. The ARM catch-up nights of
   2026-11-28 and 2026-11-29 lost 2 machines each the same way. The workstation runs of step 17
-  refused none, their register p95 28 s against the ARM run's 53.8 s.
+  refused none, their register p95 28 s against the ARM run's 53.8 s. Step 18i found what holds
+  the loop.
 
-## Decided (Ivan, modals and messages, 2026-11-27 to 2026-12-01)
+## Decided (Ivan, modals and messages, 2026-11-27 to 2026-12-03)
 
 - **Fix: a shared budget.** Each machine connection opens with a 16 KiB window (stream and
   connection) and grows, to at most 1 MiB, only by drawing on one budget for the whole server, 5% of
@@ -106,10 +108,11 @@ hand-run on commit 3c).
 - **Downloads take HTTPS only** (Ivan, modal, 2026-11-28): curl's `--proto '=https'` on the k6
   downloads in `perf-leg-try.yml`, `load-test.yml` and `soak.yml` and in `scripts/lib/download.sh`,
   in commit 2, with no new check. curl's `--proto` also binds redirects, so `--location` stays.
-- **The agent takes `ed25519-dalek` 3.0.0** (Ivan, modal, 2026-11-29), in commit 2: RUSTSEC-2026-0620
-  (curve25519-dalek 4.1.3's AVX-512 backend) is fixed only in curve25519-dalek 5.1.0, which
-  `ed25519-dalek` 3 pulls. The existing signature tests in `mesh-agent-core/src/update.rs` (good,
-  tampered, wrong key, bad hex) cover it, so no new test is added.
+- **The agent takes `ed25519-dalek` 3.0.0** (Ivan, modal, 2026-11-29), in commit 2:
+  RUSTSEC-2026-0620 (curve25519-dalek 4.1.3's AVX-512 backend) is fixed only in curve25519-dalek
+  5.1.0, which `ed25519-dalek` 3 pulls. The existing signature tests in
+  `mesh-agent-core/src/update.rs` (good, tampered, wrong key, bad hex) cover it, so no new test is
+  added.
 - **The server sets the pace of inventories** (Ivan, modal, 2026-11-29), reversing 2026-11-27's
   "every machine keeps sending at once": a machine with a new inventory first sends a small message
   saying so; the server lets a few machines send at a time and tells the rest to ask again later.
@@ -221,6 +224,121 @@ hand-run on commit 3c).
   from 8.23.0. ws reaches `tools/mermaid-validate` only through jsdom, which accepts 8.23, so the
   checker's lockfile alone moves; the diagram check read 0.71 s before and 0.68 s after. Chosen
   over a dated exception. No new test: the audit fails a lockfile left on 8.21.
+- **Sixty-four tasks stand ready to take connected machines in** (Ivan, modals, 2026-12-02: "drop
+  the wait and find another, simpler solution", then "64 ready tasks"): the copy of quic-go keeps
+  its release's refusal past 32 finished connections, and the machine listener keeps 64 tasks
+  waiting in `listener.Accept` in place of one. quic-go hands a finished connection straight to a
+  task already waiting before it uses one of its 32 places, so a held-back server takes in 32 plus
+  the tasks waiting when the hold-up began: 33 with one task, 40 with 8, 96 with 64 (measured
+  2026-12-02 on a 32-place channel whose woken receivers never ran). Step 18i saw up to 40
+  connections finish in one hold-up at the ARM runner's pace and up to 93 at slower shares. 64
+  waiting tasks held 96 KB of stack, measured the same way. Chosen over one task for each machine a
+  server is promised (4,000, about 11.5 MB) and over a task started by each secure set-up (a count
+  following the rush, but each new task needing processor time to be waiting before its machine
+  finishes). Every fix outside quic-go is a count of tasks waiting before the hold-up begins; the
+  wait was the only fix with no count. No new test: a test would have to starve the server of
+  processor time on purpose, and a machine refused on a night shows by name in that run.
+- **The wait leaves the copy** (Ivan, modal, 2026-12-02: "Cut the change off"): the copy's branch
+  `opengate/v0.65.0-memory` ends again at 59620069, the commit `server/go.mod` names, so a later
+  update of the copy cannot bring the wait back unseen. Done 2026-12-02 through GitHub's API.
+- **The 64 tasks are saved on the runs at production's pace** (Ivan, modal, 2026-12-02: "Save the
+  64 tasks now", chosen over two more overloaded pairs and over keeping quic-go's refusal): step
+  18m's rule broke only on its overloaded run's repeat connections, 966 machines that redialled
+  after a timeout with none refused, an item no overloaded run could meet; that run also signed in
+  764 machines in 180 s against the one task's 3,800. Step 19's ARM run judges the change on
+  production's chip.
+- **A failed listener ends the server** (Ivan, modals, 2026-12-02: "let's search for the simplest
+  solution out there", then "Stop, as quic-go's own does", chosen over handing the error back
+  alone and over pausing between tries): each task stops on any error from `Accept` other than its
+  context ending, `ListenAndServe` returns the first, and `cmd/meshserver/main.go` exits on it as it
+  does for its web ports, so the supervisor starts the server again. quic-go's own HTTP/3 server
+  stops on any such error, and quic-go gives one only once the listener has closed; Go's issue
+  35131 shows a server left running with no listener.
+- **A test closes the server's port under it** (Ivan, modal, 2026-12-02: "Pass the open port in",
+  the simplest found, chosen over leaving `main.go` out of the coverage count and over logging the
+  failure and carrying on): `ListenAndServe` opens the port and passes it to `serve`, which serves
+  on any port it is passed, as Go's `net/http` (`ListenAndServe` and `Serve`) and quic-go's HTTP/3
+  server are built. A failed port shows nothing by itself while the web console answers, so a
+  change swallowing the failure again would pass unnoticed; the test closes its own port under
+  `serve` and reads the stop within 5 s, naming `net.ErrClosed`. Before it the coverage guard read
+  9 of 13 changed lines run, against its floor of 82 in 100.
+- **The server closes the port it opened** (Ivan, modal, 2026-12-02: "Close it in this change",
+  the simplest found, chosen over a change of its own): quic-go leaves open a port it is passed,
+  so `ListenAndServe` closes it when `serve` ends, as Go's `net/http` `Serve` closes the port it
+  was given. A test opening the same port after a stop failed with "address already in use"
+  before the close and passes after; a port left open shows nothing until something opens it
+  again, so a change dropping the close would pass unnoticed.
+- **The hand-run load test chooses its size and its split** (Ivan, in the session and modals,
+  2026-12-01 to 2026-12-03, folding the draft `load-test-one-size.md` into this plan; "this change
+  must affect load-test.yml only"): `load-test.yml`'s `agents` is a choice of 500, 1000, 2000 or
+  4000, default 500, and the `normal` profile's phases scale so its steady phase holds that many,
+  its warm-up half and its drain none; `fixture` keeps its name and offers `even` or `lopsided`,
+  default `even`, with a site per 50 devices sized from `agents`. The `agents` description reads
+  "Devices the steady phase holds connected. The run warms up for 1 minute with half of them,
+  holds them all for 8 minutes while technicians work, then drains for 30 seconds. The nightly
+  runs 500, and only a run of 500 split evenly enters the nightly trend." The `fixture`
+  description reads "How devices divide between customers: even across 5 to 8, or one customer
+  holding 80%. Each site holds 50 devices." Neither says which sizes have run against staging
+  (Ivan, 2026-12-01). No profile or nightly changes: the 05:00 run's defaults plan the fleet
+  `small` plans. No new test, by the harness test rule below: the planner's entry point and the
+  scaling are glue.
+- **Only the nightly's own fleet enters the load-test trend** (Ivan, modal, 2026-12-03: hand runs
+  skip publishing except the default, since "the hand run won't write data based on another
+  configuration"): the publish job runs only for 500 devices split evenly, the gate runs only when
+  the publish job ran, and the alert reads the load-test job's own result for any other run. Such
+  a run shows its numbers in its own job, and its profile's limits still judge it.
+- **Every decision question offers the simplest solution** (Ivan, in the session, 2026-12-02:
+  "decision-questions.md must mention to add the simplest solution in its research and then
+  provide it among the options to act on"): `.claude/rules/decision-questions.md`'s research
+  section says the research looks for the simplest solution, the least to build and keep, and that
+  it is one of the options, saying it is the simplest found; the second model's check on every
+  modal in `.claude/settings.json` gains a seventh item refusing a question without that option.
+  No new test: the second model reads every modal before it opens.
+- **A decision question has a fixed layout** (Ivan, modals and messages, 2026-12-02): "Problem:"
+  with the number that shows it, then "Blocker:", and nothing more, since the options are the
+  choice; options of 2 to 5 words with a summary of one or two sentences and a side panel of
+  headed blocks (What it does, Good, Bad, Who does it this way, Speed, Upkeep, Test where an
+  option adds one, What you'd see); sentences of at most 20 words and one comma, with no brackets
+  or semicolons; the project's own names for things, and only what is new explained.
+  `.claude/rules/decision-questions.md` holds it, and the second model's prompt on
+  `AskUserQuestion` in `.claude/settings.json` checks it. No new test: the second model reads
+  every modal before it opens.
+- **Each rule lives in one file** (Ivan, in the session, 2026-12-02: "all rules"): CLAUDE.md is an
+  index; the state files' rules, the docs rules and the after-work list point at their rule files;
+  ADRs' live state is written in `plans-and-adrs.md` alone; `git.md`'s push, `tdd.md`'s order and
+  `tool-versions.md`'s floating toolchains point at `refactor.md` and `tooling.md`; and
+  `refactor.md`'s "Multi-PR rollouts" goes, since the commit guard never honoured its exception.
+- **Caches are reclaimed at every session start** (Ivan, in the session, 2026-12-02):
+  `posttooluse-cache-clean.sh` also cleans on `SessionStart` unless a build runs, registered in
+  `settings.json`, and `cache-hygiene.md` names its three triggers.
+- **No test for a hook, skill or script** (Ivan, messages and modals, 2026-12-02): every test that
+  feeds a hook, skill or script made-up input goes with its fixtures, the 14 Go tests under
+  `scripts/` among them, and a file that also checks the real repository keeps that check. A check
+  of the repository, a check of the infrastructure, and a check's demonstration of its own logic
+  stay. Each switch a script carried only so a test could swap in a fake goes with the test. The
+  shell-test runner drops its per-test job files and keeps its check that a test leaves the
+  repository unchanged. The write guard refuses a Go, Python or JavaScript test beside a hook,
+  skill or script, and a shell test whose added lines run one on made-up input; it has no test of
+  its own. `test-value.md` and ADR-098 hold the rule.
+- **A harness unit test covers complex harness code** (Ivan, messages and modals, 2026-12-03:
+  "only write unit tests selectively for complex logic in any load/performance/resilience/other
+  automation or test framework/test harness, while skipping them for simple glue code", enforced):
+  a unit test in a folder of `scripts/lib/harness-dirs.sh` calls a harness function with six or
+  more paths through it, as PMAT counts them (Ivan: "pmat already scores code complexity"),
+  itself or through a helper in a test file. CRAP's line of 30, used by Crap4j and NDepend, needs
+  no test for five paths or fewer. A test is judged by its own calls, since following calls down
+  passes almost every test through a shared name. A test reading committed files outside its
+  folder checks the repository and stays: the load profiles, the shipped binary's dependencies,
+  the agent's and the protocol's files. `scripts/harness-test-check.py` checks it at write time
+  through the write guard and over every harness test as a gauntlet step, and the 674 harness
+  tests are judged in this commit: 235 call complex harness code, 13 check the repository, and
+  426 go, among them the three new load-test tests and three that ran the clean-up script on a
+  stand-in database.
+- **The scanners that ask for tests skip the harness folders** (Ivan, in the session and a modal,
+  2026-12-03: "drop test harness and automation from the scanner scope", then "Test-pushing
+  scanners only"): the TDD gate reads them as neither source nor test, Sonar and the Go coverage
+  floor read the server's test kits as test code beside `testutil`, and nightly mutation testing
+  leaves them out. PMAT still grades their code.
 
 ## Steps, each test first
 
@@ -306,7 +424,7 @@ hand-run on commit 3c).
     141589223819 (try 1, Neoverse-N2), "Read the profile's limits" failed on 6 rows:
     `k6/journeys/log-page` `requests` 0 (limit 30); live `within_5s_share` 0.764 (limit 0.99);
     inventory 3,996 sent and 3,638 stored of 4,000; `aggregate` `error_rate` 0.0005 and no
-    `online_all_seconds` number (machines refused at hello, steps 18i and 18j); return 62.9
+    `online_all_seconds` number (machines refused at hello, steps 18i and 18m); return 62.9
     sign-ins a second, register p95 27.2 s; server 99.1% busy, 85.8% of its memory. k6 read "a
     machine is connected to read" 29 of 29 and "log page shown" 0 of 29, each failed page answered
     in well under a second. A throwaway API test (2026-11-30, deleted) showed a second signed-up
@@ -377,23 +495,24 @@ hand-run on commit 3c).
 18a. Commit 3 — 63cd4586, on `origin/dev`: steps 14 to 18, React Router 8.5.3 and cross-spawn
     7.1.2. Its CI run 46622818617 failed only on "Install gitleaks" (step 18d), so it reaches
     `main` with commit 3b. The ARM hand-run on it (46622923092) is read in Why.
-18b. The live row — built on dev, uncommitted: `scripts/loadtest-bundle-rows.sh` reads the
+18b. The live row — landed in 0fd9d432: `scripts/loadtest-bundle-rows.sh` reads the
     `catchup/live/drain` row's `within_5s_share` from `.live_from_machine` when the bundle carries
     it, else `.live_acceptance.within_five_seconds` over `.live_acceptance.received`; a new case in
     `scripts/tests/loadtest-bundle-rows.test.sh` deletes `live_from_machine` from the full bundle
     and reads the server's 0.992; one sentence in `Non-Functional-Testing.md`'s burst leg says so.
     Done: `loadtest-bundle-rows.test.sh` passes (63 of 63), and the new case fails on commit 3's
     script.
-18c. The harness advertises `DeviceLogs`: `agentCapabilities` in
+18c. The harness advertises `DeviceLogs` — landed in 0fd9d432: `agentCapabilities` in
     `server/tests/loadtest/agent.go` appends `protocol.CapDeviceLogs` when `opts.answerLogPulls`,
     its comment naming it. Done: the loadtest package's tests pass, and step 19's run reads
     `k6/journeys/log-page` `requests` 30 or more.
-18d. CI's downloads: `ci.yml`'s "Install gitleaks", "Install hadolint" and "Install helm,
-    kubeconform, conftest" source `scripts/lib/download.sh` and call `download <url> <file>` for
-    each of the five, with no curl of their own; the versions stay where they are. Done:
-    `grep -n curl .github/workflows/ci.yml` finds none in those three steps, actionlint and
-    `tool-version-parity.test.sh` pass, and commit 3b's CI run passes Config Lint.
-18e. The tries fold into their callers:
+18d. CI's downloads — landed in 0fd9d432: `ci.yml`'s "Install gitleaks", "Install hadolint" and
+    "Install helm, kubeconform, conftest" source `scripts/lib/download.sh` and call
+    `download <url> <file>` for each of the five, with no curl of their own; the versions stay
+    where they are. Done: `grep -n curl .github/workflows/ci.yml` finds none in those three steps,
+    actionlint and `tool-version-parity.test.sh` pass, and commit 3b's CI run 46780816849 passed
+    Config Lint.
+18e. The tries fold into their callers — landed in 0fd9d432:
     - `perf-leg.yml`: jobs `try-1` to `try-4` run the try themselves (`runs-on`,
       `timeout-minutes`, `outputs` and `env` from `perf-leg-try.yml`'s `leg` job, each written once
       under `try-1` with an anchor and named by alias in the others; `steps: &try-steps` under
@@ -415,50 +534,235 @@ hand-run on commit 3c).
       `Non-Functional-Testing.md`, and `.claude/skills/nightly-review/SKILL.md`'s step 1.
     - Done: both try files are gone, `git grep -e perf-leg-try -e e2e-performance-try` finds
       nothing outside this plan, actionlint passes, and every shell test passes.
-18f. The fault drill in `cd.yml`: `staging-fault-drills` becomes a job of its own with
-    `fault-tolerance.yml`'s `drill` job's `runs-on`, `environment`, `timeout-minutes`, `outputs`,
-    `env` and steps, the scenario read from `vars.STAGING_FAULT_PROFILE || 'pod-delete'` and the
-    build under test from `needs.resolve-tag.outputs.image_tag` through the job's `env`, its
-    secrets named directly, and `concurrency: fault-tolerance-staging` on the job; its `needs` and
-    `if` are unchanged. `fault-tolerance.yml` is deleted. `fault-ci.test.sh` and
-    `workflow-identity.test.sh` read the job in `cd.yml`; `Fault-Injection.md` names `cd.yml`.
-    Done: `fault-tolerance.yml` is gone, `git grep fault-tolerance.yml` finds nothing outside this
-    plan, actionlint passes, and `fault-ci.test.sh`, `workflow-identity.test.sh` and
-    `ci-cd-determinism.test.sh` pass.
-18g. Shared workflow names: `perf-leg.yml` is named "Shared Perf Leg WF" and `perf-trend.yml`
-    "Shared Perf Trend WF", each opening with a short comment saying what it does and naming its
-    callers (`perf-catchup.yml`, `perf-scaling.yml`, `perf-shapes.yml`, `perf-volume.yml`). Done:
-    every workflow with `workflow_call` is named "Shared … WF" and its header names its callers,
-    and `check-comments.test.sh` and actionlint pass.
-18h. The machines' live count by phase: `liveTally` keeps a count for each phase beside the
-    total, the walk names the phase as it starts (`runOnePhase` through `PhaseReadings`), each
-    window keeps the phase current when it was due, and its answer or miss counts in that phase;
-    `LiveFromMachine` carries `phases` (each phase's name, sent, confirmed and within 5 s) and
-    `writeLiveFromMachine` prints a line for each. `scripts/loadtest-bundle-rows.sh` reads only the
-    total. Test first, in `live_from_machine_test.go`: a window due in the return and answered
-    after the inventory phase began counts in the return's part and not the inventory's. Done:
-    that test fails before the change and passes after, and the loadtest package's tests pass.
-18i. Why machines are turned away at hello, on the workstation:
-    `~/.cache/opengate/burst-refusals/run.sh` walks the burst's return alone at production's
-    memory and 0.125 of a processor, half production's share, since the workstation registers at
-    twice the ARM runner's pace; a run whose register p95 reads under 50 s halves the share again.
-    From the walk's start it takes a 90 s execution trace, goroutine dumps every 2 s and
-    back-to-back 10 s processor profiles. From the trace it reads, for each finished handshake, how
-    long the accept loop's goroutine waited to run and what ran meanwhile; from the harness, the
-    machines refused and redialled (`retried_first_dials`). Done: the readings, and what held the
-    loop while quic-go's 32 places filled, are written into this step.
-18j. The machine listener in `server/internal/agentapi/server.go` (`AgentServer`'s
-    `quic.Transport` setup and its `listener.Accept` loop) takes in every connection whose
-    handshake quic-go finished, so quic-go's 32 places never fill, test first; ADR-131 says what
-    the server does with a finished handshake. Done: the fix's rehearsal refuses no machine at
-    hello, and step 19's run reads no `CONNECTION_REFUSED`.
+18f. The fault drill in `cd.yml` — landed in 0fd9d432: `staging-fault-drills` becomes a job of
+    its own with `fault-tolerance.yml`'s `drill` job's `runs-on`, `environment`,
+    `timeout-minutes`, `outputs`, `env` and steps, the scenario read from
+    `vars.STAGING_FAULT_PROFILE || 'pod-delete'` and the build under test from
+    `needs.resolve-tag.outputs.image_tag` through the job's `env`, its secrets named directly, and
+    `concurrency: fault-tolerance-staging` on the job; its `needs` and `if` are unchanged.
+    `fault-tolerance.yml` is deleted. `fault-ci.test.sh` and `workflow-identity.test.sh` read the
+    job in `cd.yml`; `Fault-Injection.md` names `cd.yml`. Done: `fault-tolerance.yml` is gone,
+    `git grep fault-tolerance.yml` finds nothing outside this plan, actionlint passes, and
+    `fault-ci.test.sh`, `workflow-identity.test.sh` and `ci-cd-determinism.test.sh` pass.
+18g. Shared workflow names — landed in 0fd9d432: `perf-leg.yml` is named "Shared Perf Leg WF"
+    and `perf-trend.yml` "Shared Perf Trend WF", each opening with a short comment saying what it
+    does and naming its callers (`perf-catchup.yml`, `perf-scaling.yml`, `perf-shapes.yml`,
+    `perf-volume.yml`). Done: every workflow with `workflow_call` is named "Shared … WF" and its
+    header names its callers, and `check-comments.test.sh` and actionlint pass.
+18h. The machines' live count by phase — landed in 0fd9d432: `liveTally` keeps a count for each
+    phase beside the total, the walk names the phase as it starts (`runOnePhase` through
+    `PhaseReadings`), each window keeps the phase current when it was due, and its answer or miss
+    counts in that phase; `LiveFromMachine` carries `phases` (each phase's name, sent, confirmed
+    and within 5 s) and `writeLiveFromMachine` prints a line for each.
+    `scripts/loadtest-bundle-rows.sh` reads only the total. Test first, in
+    `live_from_machine_test.go`: a window due in the return and answered after the inventory phase
+    began counts in the return's part and not the inventory's. Done: that test fails before the
+    change and passes after, and the loadtest package's tests pass.
+18i. Why machines are turned away at hello, on the workstation — done 2026-12-01:
+    `~/.cache/opengate/burst-refusals/run.sh <label> <share>` walks the burst's return alone at
+    production's memory and a share of a processor, and from the walk's start takes a 90 s
+    execution trace, goroutine dumps every 2 s and back-to-back 10 s processor profiles. The first
+    run takes 0.125, half production's share, since the workstation registers at twice the ARM
+    runner's pace. Each later run's share is halfway between the last run's and the nearest share
+    on the other side of the ARM run's register p95, 53.8 s: after a run reading under 50 s,
+    halfway down toward the last share that read over 60 s (half its own while none has); after a
+    run reading over 60 s, halfway up toward the last share that read under 50 s (production's
+    0.25, which read 28 s in step 17, while none has). The runs stop at the first reading from 50
+    to 60 s or at the third run, and the run read is the one whose register p95 is nearest 53.8 s.
+    From the trace it reads, for each finished handshake, how long the accept loop's goroutine
+    waited to run and what ran meanwhile; from the harness, the machines refused and redialled
+    (`retried_first_dials`). Every run is on 0fd9d432.
+    - `half`, 0.125: register p50 19.7 s and p95 170.5 s, over 60 s; 2,370 of 4,000 machines
+      signed in, and 1,630 failed: 647 dial timeouts, 585 hello timeouts, 229 refused at hello
+      (`CONNECTION_REFUSED`), 167 "stream accept failed" and 2 others; `retried_first_dials`
+      2,826; the processor limit held the server back in 7,581 of the run's 7,785 periods of
+      100 ms. Its trace: the accept loop took 6,465 connections, ran 2 µs for each at the median
+      (29 µs at the 99th percentile), and sat waiting in `Accept` 84.9 of the 90 s. Of the 5,445
+      times a finished handshake woke it, it ran within 1 ms 5,387 times, from the slot the Go
+      scheduler keeps for the goroutine woken last on a processor. 41 times it waited 18 to
+      594 ms: in each, 27 to 1,213 other goroutines were woken on the same processor after it, the
+      slot going to each in turn and the loop to the back of the run queue, and 107 to 2,839
+      goroutines ran before it, while the processor limit held the server back for most of each
+      100 ms. 235 refusals, 187 of them while the loop was woken and not yet running (98 ms at the
+      median, 496 ms at most) and 161 inside those 41 waits, up to 66 in one second. What ran in
+      those waits: TLS handshakes 30.8%, quic-go's connection loops 24.6%, the trace's own writer
+      13.3%, the server's per-connection sign-in 12.4%, the profile server 5.8%, the garbage
+      collector 4.1%.
+    - `three-sixteenths`, 0.1875, halfway up from 0.125 toward 0.25: register p50 21.5 s and p95
+      116.0 s, over 60 s; 3,726 of 4,000 signed in, and 274 failed: 97 dial timeouts, 81 refused
+      at hello, 79 hello timeouts and 17 "stream accept failed"; `retried_first_dials` 1,357; held
+      back in 4,617 of 4,785 periods. Its trace: 12,021 connections taken, 2 µs each at the median
+      (26 µs at the 99th percentile), the loop waiting in `Accept` 84.4 of the 90 s; of 10,393
+      wakes it ran within 1 ms 10,319 times; 36 times it waited 16 to 295 ms, 28 to 912 goroutines
+      woken on its processor after it and 85 to 3,228 running before it, with up to 66 handshakes
+      finishing in one wait. 325 refusals, 231 while the loop was woken and not yet running
+      (107 ms at the median, 626 ms at most) and 101 inside those 36 waits, up to 93 in one
+      second. TLS handshakes 36.5%, connection loops 24.8%, the garbage collector 11.2%, sign-in
+      6.8%, the trace's writer 5.0%, the profile server 3.2%.
+    - `seven-thirtyseconds`, 0.21875, halfway up from 0.1875 toward 0.25, the run read: register
+      p50 20.6 s and p95 53.3 s, inside 50 to 60 s, so the runs stopped; 4,000 of 4,000 signed in
+      and none failed; `retried_first_dials` 30; held back in 3,038 of 3,309 periods; its verdict
+      failed only on retained goroutines, 0.82 an operation. Its trace: 11,015 connections taken,
+      2 µs each at the median (17 µs at the 99th percentile), the loop waiting in `Accept` 88.9 of
+      the 90 s; of 10,543 wakes it ran within 1 ms 10,519 times; 8 times it waited 65 to 107 ms,
+      24 to 715 goroutines woken on its processor after it and 38 to 2,076 running before it, with
+      up to 40 handshakes finishing in one wait. 21 refusals, every one while the loop was woken
+      and not yet running (9.5 ms at the median, 99 ms at most), 15 inside those 8 waits, in two
+      bursts of 6 and 15; every refused machine's single redial was taken in. TLS handshakes
+      32.8%, the garbage collector 26.8%, the profile server 13.7%, sign-in 11.9%, connection
+      loops 7.9%, the trace's writer 6.2%.
+    - What held the loop, at every share: no work of its own, which takes microseconds a
+      connection. It waits when goroutines woken after it on the same processor take the slot it
+      was woken into, and the processor limit stretches that wait past the time 32 more handshakes
+      take to finish; quic-go then refuses every finished connection past its 32 places. At ARM's
+      pace each refused machine's redial was taken in here; the ARM runs lost 0 to 3 whose redial
+      was refused too.
+18j. A finished handshake waits for `Accept` in the copy of quic-go — built 2026-12-01, then
+    dropped (Decided, 2026-12-02): copy commit 11907b06 made `handleNewConn` wait for `Accept` in
+    place of refusing past 32 places, with `TestServerAcceptQueue` and
+    `TestServerAcceptQueueOverflow` rewritten, and passed quic-go's `pull_request` jobs. Its three
+    rehearsal pairs at 0.21875 with step 18i's probes refused no machine at hello, and read 95%
+    signed in within 95.5, 86.7 and 56.0 s with the wait against 53.3, 53.3 and 53.7 s without.
+    The branch was cut back to 59620069 (Decided); `server/go.mod`, ADR-037 and `decisions.md`'s
+    other rows stay as committed.
+18k. Why machines came online slower with the wait — done 2026-12-02:
+    `~/.cache/opengate/burst-refusals/kept/pair-line.sh N` for N = 1 to 3, each one run on
+    59620069 (`line-base-N`) and one on 11907b06 (`line-wait-N`) at 0.21875 through
+    `run-line.sh`, which walks the return with no trace, profile or dump and reads the sign-in
+    series every second for 180 s. The machine was quiet throughout.
+    - Register p95 43.4, 28.9 and 28.7 s without the wait, 28.7, 28.7 and 29.8 s with it; the
+      server's own count reached 95% signed in at 72, 69 and 70 s without, 67, 68 and 70 s with;
+      sign-ins 45.4, 48.2 and 46.2 a second without, 47.1, 49.6 and 48.1 with; "come back later"
+      3,711, 3,202 and 3,360 without, 2,932, 2,818 and 3,280 with; `retried_first_dials` 0, 13 and
+      3 without, 0, 0 and 0 with. All 4,000 machines signed in in every run.
+    - The line's room while it turned machines away read a median of 1,061 to 1,123 without and
+      1,097 to 1,189 with, so a shrinking line feeding more turn-aways did not show. In every run
+      sign-ins fell to 8 to 40 a second while handshakes ran at 120 to 190 a second, and rose to
+      about 110 a second once they eased.
+    - The finding: with no probes the wait is not slower. Step 18j's slow runs all carried the
+      trace, the dumps and the profiles, which took 5 to 13% (the trace's writer) and 3 to 14%
+      (the profile server) of the server's share in step 18i; the session log shows nothing else
+      ran during those walks. Why the probed runs read slower with the wait is not shown.
+    - Done: these readings, and the modal to Ivan (2026-12-02), whose answer is in Decided.
+18l. The nightly review reads CI, the image build and CD (Decided), after 3c:
+    - `scripts/nightly-review.sh fetch` reads the REST run lists of `ci.yml` (pushes to dev),
+      `build-image.yml` and `cd.yml` beside its timed runs, then makes one `gh api graphql`
+      `nodes` call for each workflow's newest finished run not yet in `nightly.reviewed`, with each
+      job's name and conclusion, its steps and its annotations. A warning or error annotation, a
+      failed step in a job that passed, and a failed or cancelled job each give a due line naming
+      the run, the job and the finding; a notice gives none. `done` accepts a finding's line as it
+      accepts a run's, and records the three runs in `nightly.reviewed`.
+    - `.claude/rules/nightly-review.md` ("What is due"), `.claude/skills/nightly-review/SKILL.md`
+      (a step reading a finding: its job's log, the same job's earlier runs, what changed), ADR-123
+      (the review's decision, with the fetch's measured time) and
+      `docs/infrastructure/CI-Pipeline.md` where it names the review.
+    - No new test: the script is proven by its run at every session start, under the rule of
+      step 18r.
+    - Done: `nightly-review.sh fetch` on dev lists the newest CI run's Rust Tests warning as a due
+      line, or lists nothing for that run once the warning is gone, and the session-start fetch's
+      time is written into ADR-123.
+18m. Sixty-four tasks stand ready to take connected machines in (Decided):
+    - `server/internal/agentapi/server.go`: `machineTakersWaiting = 64`, commented with why;
+      `serve` starts that many `takeMachines` tasks through a `sync.WaitGroup`, each running
+      `listener.Accept`, `s.receive.watch` and `go s.accept`, and returns the first task's error
+      once all have ended; a task ends when its context does, and on any other error from
+      `Accept`. `cmd/meshserver/main.go` exits on the agent server's error.
+    - The port passed in (Decided): `ListenAndServe` resolves and opens the UDP port, closes it
+      when `serve` ends, and passes it to `serve(ctx, port net.PacketConn)`, which builds the TLS
+      and QUIC configuration, the transport, the listener, the helper and the tasks.
+    - Tests, in `server_test.go`, each failing before its part: `TestServeStopsAndSaysWhyWhenItsPortCloses`
+      closes the test's own port under `serve` and reads its stop within 5 s naming
+      `net.ErrClosed`; `TestListenAndServeFreesItsPortWhenItStops` opens the stopped server's
+      address again (it failed "address already in use" before the close);
+      `TestListenAndServeRefusesAnAddressItCannotOpen` reads "resolve addr" for an address with no
+      port and "listen udp" for a port another socket holds. `newAcceptEnvTuned`'s clean-up in
+      `server_accept_test.go`, which fails a listener still running 5 s after its context ends,
+      names its ready tasks in that failure.
+    - ADR-131's first Decision paragraph, "Sixty-four tasks stand ready to take connected machines
+      in", holds the cause, the hand-off's 33, 40 and 96, the 96 KB, the rehearsals and the stop on
+      a closed listener. Its `decisions.md` row reads "64 waiting tasks take connected machines in;
+      sign-ins run a few at once per processor, the rest wait connected in customer turns up to 30
+      s of the measured pace, then come back later; consoles wait".
+    - Rehearsals through `~/.cache/opengate/burst-refusals/run-line.sh`, done 2026-12-02:
+      - `ready-base`, one task, 0.1875: 3,833 of 4,000 signed in; 7 refused at hello after their
+        redial, 94 dial timeouts, 46 hello timeouts, 20 "stream accept failed";
+        `retried_first_dials` 1,021; "come back later" 16,760; register p95 98.9 s; 95% signed in
+        by the server's count at 179 s.
+      - `ready-64`, 64 tasks, 0.1875: 3,852 of 4,000; none refused at hello, 53 dial timeouts, 65
+        hello timeouts, 30 "stream accept failed"; `retried_first_dials` 966; "come back later"
+        43,617; register p95 167.2 s; 764 signed in by the server's count at 180 s.
+      - `ready-64-1` to `-3`, 64 tasks, 0.21875: 4,000 of 4,000 each; none refused;
+        `retried_first_dials` 0, 0 and 0; register p95 28.7, 28.7 and 29.3 s; 95% signed in at 68,
+        68 and 68 s; "come back later" 2,931, 2,937 and 3,270.
+    - The rule set before the runs (no `CONNECTION_REFUSED` and a `retried_first_dials` of 0 in
+      every run on 64 tasks, at least one refused on `ready-base`, each 0.21875 run at 95% by 79 s)
+      broke only on `ready-64`'s 966 redials, all after timeouts; it went to Ivan, who chose to
+      save the change (Decided).
+    - Done: the Go tests of `internal/agentapi`, `cmd/meshserver` and `tests/integration` pass, and
+      every changed line of `server.go` runs under a test.
+18n. The load test's choices (Decided):
+    - `server/tests/loadtest/fixture.go`: `PlanFixtureFor(devices, split, seed)` and `PlanFixture`
+      share `planFleet`, the accounts following the device count (5 below 2,000, 20 from it);
+      `profile_vocabulary.go` names `FixtureSplit` (`even`, `lopsided`).
+    - `profile.go`: `Profile.ScaleToPeak(peak)` sets each phase's connected level in proportion,
+      so the highest holds `peak`.
+    - `main.go` and `workload.go`: the flags `-fixture-split`, sized from `-agents`, and
+      `-peak-agents`; `-fixture-size`, which only `load-test.yml` passed, goes.
+    - `.github/workflows/load-test.yml`: the two choice inputs with their descriptions and
+      defaults, `-peak-agents` and `-fixture-split` passed through the step's `env`; the publish
+      job runs only for 500 and `even`, the gate only when the publish job ran, and the alert reads
+      the load-test job's result for any other run.
+    - `docs/infrastructure/Non-Functional-Testing.md` names the two flags and the two choices.
+    - Done: actionlint passes on `load-test.yml`, the loadtest package builds with vet and
+      staticcheck clean and its tests pass, and neither description says which sizes have run
+      against staging.
+18o. The simplest solution in every question (Decided): `.claude/rules/decision-questions.md`'s
+    "Research comes before the options" gains the bullet on the simplest solution, and the
+    `AskUserQuestion` prompt hook in `.claude/settings.json` gains check 7, "One option of each
+    question is the simplest solution the research found, and says it is." Done: `settings.json`
+    parses as JSON, and the next modal passes the second model's check.
+18p. The question layout (Decided) — done: `.claude/rules/decision-questions.md` rewritten whole,
+    and the `AskUserQuestion` prompt in `.claude/settings.json` checks its nine items. Done:
+    `settings.json` parses, and every modal since 2026-12-02 passed the check before it opened.
+18q. The rules in one place and the session-start clean (Decided) — done: CLAUDE.md,
+    `plans-and-adrs.md`, `editing-and-scope.md`, `docs-live-state.md`, `git.md`, `tdd.md`,
+    `tool-versions.md`, `tooling.md` and `refactor.md`; `posttooluse-cache-clean.sh`, its
+    `SessionStart` entry in `settings.json`, and `cache-hygiene.md`. Done: `check-doc-links`,
+    `state-index-density` and `docs-seam` pass, and a session start cleans the caches.
+18r. No test for a hook, skill or script (Decided) — done: the test files and their fixtures go,
+    the files that also check the real repository keep only those checks, the scripts lose their
+    test-only switches, and `scripts/shell-quality.sh` loses its per-test job files. The write
+    guard refuses new ones through `.claude/hooks/lib/script-test.py`, which reads the shell syntax
+    tree through `shell_tree.py` and the content a write leaves through `resulting.py`;
+    `test-value.md`, ADR-098 and the docs that named a removed test follow. Done: every shell
+    test passes through `scripts/shell-quality.sh test` with none changing the repository, and the
+    guard's split modules find the same lines as before the split in all 278 shell tests at HEAD
+    and on disk.
+18s. The harness test rule and the scanners (Decided) — done:
+    - `scripts/lib/harness-dirs.sh` lists the harness folders; `scripts/harness-test-check.py`,
+      over `scripts/lib/pmat_functions.py`, judges a test; the write guard runs it on a harness
+      test's would-be content, and the gauntlet runs it over every harness test after the PMAT
+      step.
+    - 426 harness tests go, with the 35 test files they emptied and `agentRoster.size`, which only
+      they called.
+    - `scripts/tdd-check.sh` reads the harness folders as neither source nor test;
+      `sonar-project.properties` excludes `testvm`, `testreaper` and `faulttest` with their
+      reasons; the Go coverage lists in `ci.yml` and the gauntlet leave out the four test kits;
+      `scripts/lib/mutation-shards.sh` and `server/.gremlins.yaml` leave every harness folder out,
+      and `go-observability-harness` becomes `go-observability` in `mutation.yml` and
+      `mutation-workflow.test.sh`.
+    - `test-value.md`, `tdd.md`, CLAUDE.md, ADR-098, ADR-122, `Testing.md`.
+    - Done: the sweep passes; a glue test is refused at write time and a test of six-path code
+      passes; the harness packages' tests pass with vet and staticcheck clean;
+      `mutation-workflow.test.sh` and the coverage exclusion guard pass; and every new or changed
+      Python file grades 80 or more on PMAT.
 19. The promise, by a fixed rule that leaves nothing to pick: a hand-run of `perf-shapes.yml` on
     commit 3c, its ARM burst leg read by job and step; `burst.yaml`'s `inventory_all_seconds`
     limit becomes that run's `inventory_stored_all_seconds` rounded up to the next whole minute,
     blocking; `burst_profile_test.go` holds it; ADR-044 names the store, the turns, the promise and
-    the run that measured it. Done: that run reads `k6/journeys/log-page` `requests` 30 or more,
-    the commit landing the promise is on `origin/dev`, and this plan is deleted in it with its
-    `phases.md` row.
+    the run that measured it. Done: that run reads `k6/journeys/log-page` `requests` 30 or more and
+    no `CONNECTION_REFUSED`, the commit landing the promise is on `origin/dev`, and this plan is
+    deleted in it with its `phases.md` row.
 
 ## Commits
 
@@ -466,8 +770,14 @@ hand-run on commit 3c).
 2. ee5c4233 — steps 7, 9, 10 and 12: the log pages, the store's memory test, the COPY store, the
    HTTPS-only downloads and the agent's `ed25519-dalek` 3.0.0.
 3. 63cd4586 — steps 14, 14b, 14c and 15-18, with React Router 8.5.3 and cross-spawn 7.1.2.
-3b. Steps 18b to 18h and the diagram checker's ws 8.23.1, after `/refactor` and the gauntlet.
-3c. Step 18j.
+3b. 0fd9d432 — steps 18b to 18h and the diagram checker's ws 8.23.1.
+3c. Steps 18i to 18k and 18m to 18s: the 64 ready tasks in `server.go`, the port passed in and
+    closed on stop, the exit in `main.go`, the three port tests and the covering check, ADR-131 and
+    its decisions row; the load test's choices; the question rule's simplest solution and its
+    layout; the rules in one place and the session-start clean; no test for a hook, skill or
+    script; the harness test rule and the scanners; the draft `load-test-one-size.md` removed,
+    folded into this plan; and this plan.
+3d. Step 18l, after 3c: the nightly review reading CI, the image build and CD.
 4. Step 19, removing this plan, with its `phases.md` row.
 
 ## Done when

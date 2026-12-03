@@ -3,13 +3,7 @@
 # It checks inheritance by carved-out files, live literal paths, justifications and ignore lists.
 #
 # Environment:
-#   SCEG_PROPERTIES       sonar-project.properties path (default: the repo-root file)
 #   SCEG_BASE             git ref the diff is taken against (default: merge-base with origin/dev)
-#   SCEG_COPIES_OVERRIDE  "source<TAB>newpath" lines replacing git's copy detection, empty for none
-#   SCEG_CI_WORKFLOW      ci.yml path (default: under SCEG_ROOT)
-#   SCEG_GAUNTLET         precommit-gauntlet.sh path (default: under SCEG_ROOT)
-#   SCEG_MAKEFILE         Makefile path (default: under SCEG_ROOT)
-#   SCEG_ROOT             directory literal paths resolve against (default: properties directory)
 #
 # Exit codes:
 #   0  the exclusion list matches the tree
@@ -17,11 +11,11 @@
 #   2  prerequisite missing (no properties file)
 set -uo pipefail
 
-SCEG_PROPERTIES="${SCEG_PROPERTIES:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/sonar-project.properties}"
-SCEG_ROOT="${SCEG_ROOT:-$(dirname "$SCEG_PROPERTIES")}"
-SCEG_CI_WORKFLOW="${SCEG_CI_WORKFLOW:-$SCEG_ROOT/.github/workflows/ci.yml}"
-SCEG_GAUNTLET="${SCEG_GAUNTLET:-$SCEG_ROOT/scripts/precommit-gauntlet.sh}"
-SCEG_MAKEFILE="${SCEG_MAKEFILE:-$SCEG_ROOT/Makefile}"
+SCEG_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCEG_PROPERTIES="$SCEG_ROOT/sonar-project.properties"
+SCEG_CI_WORKFLOW="$SCEG_ROOT/.github/workflows/ci.yml"
+SCEG_GAUNTLET="$SCEG_ROOT/scripts/precommit-gauntlet.sh"
+SCEG_MAKEFILE="$SCEG_ROOT/Makefile"
 
 # sceg_exclusions prints one pattern per line from the property's backslash-joined lines.
 sceg_exclusions() {
@@ -111,10 +105,6 @@ sceg_snapshot_worktree() {
 
 # sceg_copies prints "source<TAB>newpath" for every file the diff reports as a rename or copy.
 sceg_copies() {
-  if [ -n "${SCEG_COPIES_OVERRIDE+x}" ]; then
-    printf '%s' "$SCEG_COPIES_OVERRIDE" | grep -v '^$' || :
-    return 0
-  fi
   local base index
   base="$(sceg_base)"
   [ -n "$base" ] || return 0

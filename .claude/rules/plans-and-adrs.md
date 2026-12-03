@@ -88,6 +88,7 @@ pointers with just enough text to let a reader choose a link:
   not carry is written into the ADR first.
 - A row that cannot say what shipped inside its cap is describing a decision,
   and belongs in an ADR.
+- After significant work, `phases.md` and `techdebt.md` are brought up to date.
 
 ### Adding a techdebt entry
 

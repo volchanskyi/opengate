@@ -84,10 +84,6 @@ func (idx lineIndex) lineStart(line int) int {
 	return idx.starts[line-1]
 }
 
-func (idx lineIndex) count() int {
-	return len(idx.starts)
-}
-
 func sortComments(comments []comment) []comment {
 	sort.SliceStable(comments, func(i, j int) bool { return comments[i].start < comments[j].start })
 	return comments
@@ -175,15 +171,6 @@ func codeText(result fileResult) string {
 
 func runeWidth(text string) int {
 	return utf8.RuneCountInString(text)
-}
-
-func splitLines(content []byte) []string {
-	text := strings.ReplaceAll(string(content), "\r\n", "\n")
-	lines := strings.Split(text, "\n")
-	if len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	return lines
 }
 
 func indentOf(text string) int {

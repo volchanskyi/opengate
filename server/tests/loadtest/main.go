@@ -104,7 +104,8 @@ func run() int {
 	targetNetCounters := flag.String("target-net-counters", "", "the target's kernel network counters page (/proc/<pid>/net/snmp of the server process), readable where the target shares this machine's kernel, so each phase says what the target's end dropped")
 	fixtureAccount := flag.String("fixture-account", "", "administrator to build the fixture as; empty builds no fixture")
 	fixturePasswordFlag := flag.String("fixture-password", "", "that administrator's password")
-	fixtureSize := flag.String("fixture-size", "", "fleet to build before the run: small, large or lopsided; empty takes the profile's own")
+	fixtureSplit := flag.String("fixture-split", "", "how the fleet built before the run divides between customers, even or lopsided, with a site per 50 of -agents; empty builds the profile's own fleet")
+	peakAgents := flag.Int("peak-agents", 0, "the connected level the profile's highest phase is scaled to, every other phase in proportion; zero walks the profile as written")
 	fixtureSeed := flag.Uint64("fixture-seed", 1, "the seed the fleet is derived from, so the same seed reproduces the same fleet")
 	fixtureBootstrap := flag.Bool("fixture-bootstrap", false, "the environment starts empty, so register the administrator instead of signing in as one")
 	targetCPUs := flag.String("target-cpus", "", "the processor share the system under test is capped at, which this process cannot see and whoever started it knows")
@@ -124,12 +125,9 @@ func run() int {
 		log.Fatalf("refusing to run: %v", err)
 	}
 
-	var profile *Profile
-	if *profilePath != "" {
-		var err error
-		if profile, err = LoadProfile(*profilePath); err != nil {
-			log.Fatalf("profile: %v", err)
-		}
+	profile, err := loadRunProfile(*profilePath, *peakAgents)
+	if err != nil {
+		log.Fatalf("profile: %v", err)
 	}
 
 	// sessionsJoined counts the machine sides answered across every agent, the conservation
@@ -168,7 +166,8 @@ func run() int {
 		baseURL:   *enrollURL,
 		account:   *fixtureAccount,
 		password:  *fixturePasswordFlag,
-		size:      *fixtureSize,
+		split:     *fixtureSplit,
+		devices:   *agents,
 		seed:      *fixtureSeed,
 		profile:   profile,
 		bootstrap: *fixtureBootstrap,

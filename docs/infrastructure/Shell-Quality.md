@@ -16,7 +16,7 @@ offline validation path rather than by reducing the Shell language share.
 |---|---|
 | `make shell-check` | Parse every tracked Bash file, run ShellCheck, reject shfmt drift, and enforce execution-class policy |
 | `make shell-fmt` | Format tracked Bash files |
-| `make shell-test` | Run deterministic plain-Bash behavioral tests |
+| `make shell-test` | Run the shell checks that read the repository |
 | `make shell-quality` | Run `shell-check` followed by `shell-test` |
 | `scripts/shell-quality.sh changed <base>` | Validate changed and untracked Bash files for the agent edit loop |
 
@@ -72,24 +72,20 @@ Enforcement runs in the
 
 ## Tests
 
-Shell tests use plain Bash and offline command stubs. Stubs make real control
-flow executable without OCI, Kubernetes, Docker, systemd, or network access;
-assertions target exit status, files, cleanup, idempotency, payloads, and
-redaction rather than merely recording that a stub ran.
+Hooks, skills and scripts carry no tests. A script handles its own edge cases
+and proves itself by running for real in the workflows and the gauntlet.
 
-Critical coverage includes:
-
-- the [downloadable agent installer](../../scripts/tests/install-sh.test.sh);
-- [OCI Bastion session lifecycle](../../scripts/tests/bastion-session.test.sh);
-- [private in-cluster VictoriaMetrics transport](../../scripts/tests/vm-transport.test.sh)
-  and [CI trend series retirement](../../scripts/tests/ci-trend-retirement.test.sh);
-- extracted scripts under [`.github/actions/`](../../.github/actions).
+The shell tests under [`scripts/tests/`](../../scripts/tests) read the
+repository as it stands: the workflows, charts, profiles, documentation and
+code. Each refuses a commit that breaks the rule it holds. The
+[downloadable agent installer](../../scripts/tests/install-sh.test.sh) keeps a
+test of its own, because it ships to customers' machines.
 
 ## Bash or Go
 
 Keep thin launchers, CI glue, and command orchestration in Bash. Move a tool to
 Go when it owns persistent state, concurrency, a complex parser, or a
-multi-command API that is difficult to test through command seams.
+multi-command API.
 
 File size and language percentage are not migration criteria. The downloadable
 agent installer remains a single Bash file so managed machines need no

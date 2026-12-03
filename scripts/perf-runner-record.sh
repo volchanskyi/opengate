@@ -8,7 +8,6 @@
 #   perf-runner-record.sh delta <before.json> <after.json>
 #
 # Environment:
-#   PERF_PROC_STAT  the kernel's processor counters (default /proc/stat)
 #
 # Exit codes:
 #   0  read
@@ -16,7 +15,7 @@
 #   2  a usage error or a missing snapshot
 set -euo pipefail
 
-PROC_STAT="${PERF_PROC_STAT:-/proc/stat}"
+PROC_STAT=/proc/stat
 
 usage() {
   sed -n '5,8p' "${BASH_SOURCE[0]}" | sed 's/^# *//' >&2

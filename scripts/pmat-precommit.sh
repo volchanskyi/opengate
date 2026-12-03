@@ -3,12 +3,10 @@
 # default. Changed files are changed, staged, unstaged and untracked minus gofmt-only Go tests.
 #
 # Environment:
-#   PMAT_BIN           pmat binary (default: pmat)
 #   PMAT_MIN_GRADE     grade floor (default: B+)
 #   PMAT_PYTHON_MIN    the score a Python file reaches, B+ in pmat's bands (default: 80)
 #   PMAT_BASELINE_REF  diff baseline ref (default: origin/dev)
 #   PMAT_PIN           required pmat version (default: the manifest's), empty disables the check
-#   GOFMT_BIN          gofmt binary (default: gofmt)
 #
 # Exit codes:
 #   0  all changed code meets the floor, or none changed
@@ -21,19 +19,17 @@ TDD_CHECK="$PMAT_PRECOMMIT_DIR/tdd-check.sh"
 # shellcheck source=lib/tool-versions.sh
 source "$PMAT_PRECOMMIT_DIR/lib/tool-versions.sh"
 
-PMAT_BIN="${PMAT_BIN:-pmat}"
 PMAT_MIN_GRADE="${PMAT_MIN_GRADE:-B+}"
 PMAT_PYTHON_MIN="${PMAT_PYTHON_MIN:-80}"
 PMAT_BASELINE_REF="${PMAT_BASELINE_REF:-origin/dev}"
 # An explicitly empty PMAT_PIN disables the check; an unset one takes the manifest's pin.
 PMAT_PIN="${PMAT_PIN-$TOOL_VERSION_PMAT}"
-GOFMT_BIN="${GOFMT_BIN:-gofmt}"
 
-# pmat_version_ok is true when PMAT_BIN reports exactly the pinned version or the pin is disabled.
+# pmat_version_ok is true when pmat reports exactly the pinned version or the pin is disabled.
 pmat_version_ok() {
   [ -z "$PMAT_PIN" ] && return 0
-  command -v "$PMAT_BIN" >/dev/null 2>&1 || return 1
-  [ "$("$PMAT_BIN" --version 2>/dev/null)" = "pmat $PMAT_PIN" ]
+  command -v pmat >/dev/null 2>&1 || return 1
+  [ "$(pmat --version 2>/dev/null)" = "pmat $PMAT_PIN" ]
 }
 
 # pmat_resolve_base prints the merge-base of HEAD with the first available baseline ref.
@@ -56,11 +52,11 @@ pmat_is_gofmt_only_test() {
   local f="$1" base="$2"
   case "$f" in *_test.go) ;; *) return 1 ;; esac
   [ -n "$base" ] || return 1
-  command -v "$GOFMT_BIN" >/dev/null 2>&1 || return 1
+  command -v gofmt >/dev/null 2>&1 || return 1
   git cat-file -e "$base:$f" 2>/dev/null || return 1
   local baseline_fmt current_fmt
-  baseline_fmt="$(git show "$base:$f" 2>/dev/null | "$GOFMT_BIN" 2>/dev/null)" || return 1
-  current_fmt="$("$GOFMT_BIN" "$f" 2>/dev/null)" || return 1
+  baseline_fmt="$(git show "$base:$f" 2>/dev/null | gofmt 2>/dev/null)" || return 1
+  current_fmt="$(gofmt "$f" 2>/dev/null)" || return 1
   [ "$baseline_fmt" = "$current_fmt" ]
 }
 
@@ -86,7 +82,7 @@ pmat_changed_code_files() {
 # its whole-tree check leaves out too, or nothing when pmat gives no score.
 pmat_python_score() {
   local report
-  report="$("$PMAT_BIN" tdg "$1" --format json 2>/dev/null)"
+  report="$(pmat tdg "$1" --format json 2>/dev/null)"
   if grep -q '^Skipping test file' <<<"$report"; then
     echo test
     return 0
@@ -119,7 +115,7 @@ pmat_check_file() {
     pmat_check_python "$f"
     return
   fi
-  out="$("$PMAT_BIN" tdg check-quality -p "$f" \
+  out="$(pmat tdg check-quality -p "$f" \
     --min-grade "$PMAT_MIN_GRADE" --fail-on-violation --format json 2>/dev/null)"
   rc=$?
   [ "$rc" -eq 0 ] && return 0
@@ -133,7 +129,7 @@ pmat_check_file() {
 pmat_precommit_main() {
   if ! pmat_version_ok; then
     {
-      echo "✗ pmat $PMAT_PIN is required for the ADR-019 TDG gate (found: $("$PMAT_BIN" --version 2>/dev/null || echo 'not installed'))."
+      echo "✗ pmat $PMAT_PIN is required for the ADR-019 TDG gate (found: $(pmat --version 2>/dev/null || echo 'not installed'))."
       echo "  Install the pinned version:  cargo install --locked --version $PMAT_PIN pmat"
     } >&2
     return 2

@@ -15,9 +15,7 @@ it is set active. This governs every question put to Ivan.
 
 - A question or a decision for Ivan is asked through the `AskUserQuestion` modal, never as a list
   at the end of a reply. The reply around it only reports.
-- Each question stands on its own: what happened, why it matters, and the options, so a reader who
-  sees only the modal can answer it.
-- Up to four questions a call, the recommended option first.
+- Up to four questions a call.
 
 ### Research comes before the options
 
@@ -26,31 +24,52 @@ it is set active. This governs every question put to Ivan.
 - The guard reads the session log and refuses a modal missing either one. A tool result, a modal
   answer included, is not a message Ivan typed, so it does not reset the count.
 - Research covers every decision: architecture, CI, tests, tooling.
+- The research looks for the simplest solution: the least to build and keep, often what a
+  well-known product or library does by default. It is one of the options, and its summary opens
+  with "Simplest found."
 
-### What each option carries
+### How a question is laid out
 
-- **Plain words.** The thing itself, never a term of art standing in for an explanation: "how many
-  separate measurements the server keeps per machine", not "cardinality". A product or protocol
-  name with no plain equivalent is used once and defined in the same sentence.
-- **Its good and its bad**, each in its own words.
-- **How a named product builds that same option**, with a source — NinjaOne, Netdata,
-  MeshCentral, Datto, Intune, a standard. A table in the reply is not enough; the option itself
-  says it.
-- **Its effect on the code base's speed** — the product's or the tooling's, measured where it can
-  be (time the hook, the parse, the call, the gauntlet), or said to be unmeasured.
-- **The upkeep of the code it adds**: lines to keep, tests, what breaks it on an update. What the
-  research itself cost is none of these.
-- **A concrete scenario** of what a technician sees under it: "Patch Tuesday breaks 40 machines at
-  Contoso Dallas; under this option that is one investigation, under that one 312".
+- The question has two labeled parts, in order: `Problem:` what happened, with the number that
+  shows it; `Blocker:` what cannot go ahead until Ivan chooses. A reader who sees only the modal
+  can answer from them. It asks nothing more; the options are the choice.
+- Each option has a label of 2 to 5 words, `(Recommended)` on the first when there is one.
+- Its summary is one or two short sentences saying what it does.
+- Its side panel, the option's `preview`, holds these headed blocks in this order:
 
-### Every outside product and every test says what it is for
+  | Block | Holds |
+  |---|---|
+  | What it does | the change, in the project's own terms |
+  | Good | what it gains |
+  | Bad | what it costs or risks |
+  | Who does it this way | a named product, project or standard with a source — NinjaOne, Netdata, MeshCentral, Datto, Intune — or a plain statement that the research found none |
+  | Speed | the effect on the product's or the tooling's speed, measured where it can be, or said to be unmeasured |
+  | Upkeep | lines to keep, tests, what breaks it on an update; never what the research cost |
+  | Test | only when the option adds a test or check: why it might be unneeded, then why it stays |
+  | What you'd see | a concrete scenario of what a technician or Ivan sees under it |
 
-- An outside product, service or tool named says in one plain sentence what it is and why it bears
-  on this choice. A threat named says how it would happen in OpenGate.
-- A test or check named says what it catches: "it checks X, so that Y cannot happen unnoticed".
+- A multi-select question has no side panel, so each summary carries the same blocks.
+
+### Sentences are short
+
+- One idea a sentence: about 15 words, never more than 20.
+- At most one comma a sentence. A comma inside a number such as 4,000 does not count.
+- No brackets and no semicolons.
+
+### Words are plain, and only what is new is explained
+
+- The thing itself, never a term of art standing in for an explanation: "how many separate
+  measurements the server keeps per machine", not "cardinality".
+- The project's own names for things — customer, site, machine — and never an invented one.
+- A new library, tool, concept or design pattern an option brings in is explained once, in one
+  short sentence. A threat named says how it would happen in OpenGate.
+- What Ivan works with daily is never explained: GitHub, CI, commits, the gauntlet, the nightly
+  review, plans, ADRs, hooks, Docker, Kubernetes, Postgres, VictoriaMetrics, quic-go, k6, the
+  agent, the server, the web console and the load-test harness.
 
 ### A test is argued against before it is proposed
 
+- A test or check named says what it catches: "it checks X, so that Y cannot happen unnoticed".
 - A test is proposed only after arguing it is not needed. It stays only when the failure it catches
   would otherwise pass unnoticed.
 - A failure that shows itself at once — everything refused, an empty answer, a commit that takes

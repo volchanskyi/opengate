@@ -371,9 +371,8 @@ back to the root that keeps them alive — a global, or a named variable in a li
 goroutine's frame. It runs here and nowhere else: it needs to attach to a process
 and it needs a binary that still carries its debugging information, and this is
 the venue where the run owns the machine and destroys it. Every way the walk
-cannot happen is a refusal rather than an empty report, which
-[`loadtest-reference-walk.test.sh`](../../scripts/tests/loadtest-reference-walk.test.sh)
-holds it to. The core is compressed and encrypted before the walk reads it, the
+cannot happen is a refusal rather than an empty report from
+[`loadtest-reference-walk.sh`](../../scripts/loadtest-reference-walk.sh). The core is compressed and encrypted before the walk reads it, the
 plain copy is removed on every exit, and the encrypted file is uploaded as the
 `soak-dump` artifact beside the plain `soak-bundle` that carries the reports.
 [ADR-119](../adr/ADR-119-finding-a-leak.md)
@@ -600,9 +599,17 @@ own limits, and a run that has pushed it past them stops there.
 
 The fleet itself is built through the same interface a technician uses:
 customers, sites and operator accounts are ordinary requests, and the machines
-arrive by enrolling with a credential the run mints and spends. `-fixture-size`
-picks which of the three committed fleets to build and `-fixture-seed` decides
-it, so the same seed reproduces the same fleet exactly.
+arrive by enrolling with a credential the run mints and spends. The profile names
+the fleet to build, and `-fixture-seed` decides it, so the same seed reproduces the
+same fleet exactly. `-fixture-split` builds a fleet of `-agents` machines instead,
+divided evenly or lopsided between customers with a site per 50 machines, and
+`-peak-agents` scales every phase so the highest holds that many.
+
+The hand-started [`load-test.yml`](../../.github/workflows/load-test.yml) offers
+both as choices: how many devices the steady phase holds, and how they divide
+between customers. Only a run of the nightly's own 500 devices split evenly
+publishes its readings into the nightly trend; any other run is judged by its
+profile's limits on its own page.
 
 Every machine enrols through the server, because the server admits only
 certificates it issued ([ADR-128](../adr/ADR-128-machine-identity-lifecycle.md)):

@@ -169,6 +169,13 @@ Both machine checks run twice: at write time through
 and over every tracked web test in the gauntlet through
 [`test-value.test.sh`](../../scripts/tests/test-value.test.sh).
 
+A unit test in a test harness covers harness code with six or more paths through
+it, as PMAT counts them; five or fewer is glue and goes untested.
+[`harness-test-check.py`](../../scripts/harness-test-check.py) holds the harness
+folders of [`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh) to it at write
+time and in the gauntlet, and leaves alone a test that reads committed files outside
+its folder ([ADR-098](../adr/ADR-098-test-value.md)).
+
 **What is deliberately not checked matters as much.** Grading tests by the shape
 of their assertions and deleting the weak-looking ones inverts the correlation
 it assumes: measured against the nightly breakage report, the web test files
@@ -273,9 +280,9 @@ Values differ per runner — the processor, the memory, the addresses — so spe
 assert on shape and presence, reading what the machine reported out of the
 response and checking the page carries it.
 [`e2e-stack-machines.test.sh`](../../scripts/tests/e2e-stack-machines.test.sh)
-holds both stacks to the names that one file pins, checks that the name a
-staging machine dials is the name the chart puts on the machine-facing
-certificate, and refuses a spec that goes back to inventing a machine.
+holds both stacks to the names that one file pins, checks that the chart puts
+the in-cluster server name on the machine-facing certificate, and refuses a
+spec that goes back to inventing a machine.
 
 ## Running tests
 
@@ -387,9 +394,10 @@ root drags `tests/acceptance`, `tests/integration`, `tests/loadtest`,
 line of its own. The narrowing is free in mutants: coverage is per-package, so a
 harness package's tests never contributed a line of `internal/` coverage, and the
 two invocations produce mutant sets over `internal/` that match file by file,
-line by line and status by status. The shard owning `tests/loadtest` and
-`tests/netfault` keeps the module root, because a walk that cannot see a file
-cannot mutate it. See [ADR-122](../adr/ADR-122-mutation-walk-and-legs.md).
+line by line and status by status. No shard mutates the harness folders of
+[`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh), which hold test code, so
+every shard walks `internal/` today. See
+[ADR-122](../adr/ADR-122-mutation-walk-and-legs.md).
 
 Each shard is named for the behavior it mutates, so a red leg says what lost
 coverage rather than which slice of an interleaved list failed. How many mutants

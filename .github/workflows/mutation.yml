@@ -201,7 +201,7 @@ jobs:
           - { language: go, shard: go-updates-certificates }
           - { language: go, shard: go-protocol-wire }
           - { language: go, shard: go-relay-signaling }
-          - { language: go, shard: go-observability-harness }
+          - { language: go, shard: go-observability }
           - { language: go, shard: go-composition-root }
     runs-on: ubuntu-24.04
     # A flat safety cap above the widest measured shard; a shard shot at the cap writes no report.

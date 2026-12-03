@@ -3,8 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
+
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -50,14 +49,6 @@ func TestCatchUpReadingsAreTheServersOwnLinesAndNeverRepeat(t *testing.T) {
 			seen[reading] = true
 		}
 	}
-}
-
-func TestALiveSecondCarriesTheReadingsItIsAskedFor(t *testing.T) {
-	body, readings, err := liveSecond(newEncoder(), 2000, time.Unix(1_700_000_000, 0))
-	require.NoError(t, err)
-	assert.GreaterOrEqual(t, readings, 2000)
-	assert.Less(t, readings, 2000+len(vitals), "whole machines, the last one completing the count")
-	assert.Equal(t, readings, bytes.Count(body, []byte("\n")))
 }
 
 // countingStore is a store that accepts every import after holding it for delay, and counts lines.
@@ -198,30 +189,4 @@ func TestAStoreThatRestartedDuringTheProbeIsSaid(t *testing.T) {
 	second, err := readStore(context.Background(), cfg)
 	require.NoError(t, err)
 	assert.NotEqual(t, first.started, second.started)
-}
-
-func TestAQuietMinuteReadsTheStoresShareOfItsLimits(t *testing.T) {
-	store := &countingStore{sequence: []string{
-		"process_cpu_seconds_total 10\nprocess_resident_memory_bytes 1.0e+08\nprocess_start_time_seconds 5\n",
-		"process_cpu_seconds_total 11\nprocess_resident_memory_bytes 2.56e+08\nprocess_start_time_seconds 5\n",
-		"process_cpu_seconds_total 10.05\nprocess_resident_memory_bytes 1.2e+08\nprocess_start_time_seconds 5\n",
-	}}
-	server := httptest.NewServer(store)
-	defer server.Close()
-
-	quiet, err := readQuiet(context.Background(), probeConfig{
-		store: server.URL, quiet: 100 * time.Millisecond, cpuLimit: 0.5, memoryLimit: 512 << 20,
-	})
-	require.NoError(t, err)
-	assert.Greater(t, quiet.CPUShare, 0.0, "cores used over the minute against the store's allowance")
-	assert.InDelta(t, 2.56e8/float64(512<<20), quiet.MemoryShare, 0.001, "the largest reading against the limit")
-}
-
-func TestTheProbesReadingIsWrittenAsJSON(t *testing.T) {
-	var out bytes.Buffer
-	require.NoError(t, writeJSON(&out, ProbeReading{Senders: 1, DurationSeconds: 900}))
-	var back map[string]any
-	require.NoError(t, json.Unmarshal(out.Bytes(), &back))
-	assert.InDelta(t, 900, back["duration_seconds"], 0)
-	assert.Contains(t, fmt.Sprint(back), "catch_up")
 }

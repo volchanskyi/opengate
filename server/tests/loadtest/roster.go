@@ -53,13 +53,6 @@ func (r *agentRoster) give(index int) {
 	r.free = append(r.free, index)
 }
 
-// size is how many machines the estate holds.
-func (r *agentRoster) size() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return len(r.plan)
-}
-
 // ErrEstateExhausted marks a start given no identity; the fleet tallies it apart from a refusal.
 var ErrEstateExhausted = fmt.Errorf("the estate holds no machine that is not already connected")
 

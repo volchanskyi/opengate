@@ -236,7 +236,7 @@ jobs:
         id: coverage
         run: |
           # Only test scaffolding and generated code are excluded; see .claude/rules/coverage-exclusions.md.
-          grep -v -E '/testutil/|api/openapi_gen\.go' coverage.out > coverage-prod.out
+          grep -v -E '/testutil/|/testpg/|/testvm/|/testreaper/|/faulttest/|api/openapi_gen\.go' coverage.out > coverage-prod.out
           TOTAL=$(go tool cover -func=coverage-prod.out | grep total | awk '{print $3}' | tr -d '%')
           echo "Unit test coverage: $TOTAL%"
           go tool cover -func=coverage-prod.out

@@ -15,7 +15,7 @@
 - `make dead-code` — dead-code sweep (clippy `-W dead_code`, staticcheck `U1000`, ts-prune)
 - `make shell-check` — Bash syntax, ShellCheck, shfmt drift, execution-class policy
 - `make shell-fmt` — format tracked Bash files with the pinned shfmt
-- `make shell-test` — run deterministic Shell behavioral tests
+- `make shell-test` — run the shell checks that read the repository
 - `make shell-quality` — run `shell-check` and `shell-test`
 - `scripts/shell-quality.sh changed <base>` — fast validation for changed and untracked Bash files
 - `cd server && oapi-codegen -config oapi-codegen.yaml ../api/openapi.yaml > internal/api/openapi_gen.go` — regenerate Go API

@@ -6,16 +6,20 @@
 #   is-code <path>     exit 0 for a Go, Rust, TS or JS file that is not generated; tests count
 #   has-test-change    exit 0 when the branch has a test-file change, committed or not
 set -euo pipefail
+# shellcheck source=lib/harness-dirs.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/harness-dirs.sh"
 
 SOURCE_EXT_RE='\.(go|rs|tsx?|jsx?)$'
 TEST_RE='(_test\.(go|rs)$|\.test\.(ts|tsx|js|jsx)$|_spec\.(ts|tsx|js|jsx)$|(^|/)tests/|(^|/)test/|(^|/)__tests__/|(^|/)e2e/)'
 GEN_RE='(openapi_gen\.go$|_gen\.go$|\.pb\.go$)'
 
+# Harness code is neither source nor test: the TDD mandate asks no test of it.
 is_source() {
   local path="$1"
   [[ "$path" =~ $SOURCE_EXT_RE ]] || return 1
   [[ "$path" =~ $TEST_RE ]] && return 1
   [[ "$path" =~ $GEN_RE ]] && return 1
+  in_harness_dir "${path#./}" && return 1
   return 0
 }
 

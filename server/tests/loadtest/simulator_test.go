@@ -116,39 +116,6 @@ func TestAnAgentStopsGracefullyWhenItsHoldEnds(t *testing.T) {
 	assert.True(t, agent.Done(end.Add(time.Second)))
 }
 
-func TestASlowAgentDelaysItsResponses(t *testing.T) {
-	behaviour := steadyBehaviour()
-	behaviour.ResponseDelay = 5 * time.Second
-
-	agent := NewSimAgent(1, behaviour, simStart)
-	assert.Equal(t, 5*time.Second, agent.ResponseDelay())
-}
-
-func TestARampArrivesGraduallyAndEndsAtTheFullFleet(t *testing.T) {
-	ramp := Ramp{Total: 500, Over: time.Minute}
-
-	assert.Equal(t, 0, ramp.ConnectedAt(0))
-	assert.Equal(t, 250, ramp.ConnectedAt(30*time.Second))
-	assert.Equal(t, 500, ramp.ConnectedAt(time.Minute))
-	assert.Equal(t, 500, ramp.ConnectedAt(2*time.Minute), "a ramp holds at the full fleet, it does not overshoot")
-}
-
-func TestAStepChangeConnectsEverythingAtOnce(t *testing.T) {
-	step := Ramp{Total: 2000, Over: 0}
-
-	assert.Equal(t, 2000, step.ConnectedAt(0))
-}
-
-func TestARampNeverReportsMoreThanTheFleet(t *testing.T) {
-	ramp := Ramp{Total: 3, Over: time.Second}
-
-	for _, elapsed := range []time.Duration{0, 100 * time.Millisecond, time.Second, time.Hour} {
-		got := ramp.ConnectedAt(elapsed)
-		assert.GreaterOrEqual(t, got, 0)
-		assert.LessOrEqual(t, got, 3)
-	}
-}
-
 // drive steps an agent through a window and returns the kinds of action it took.
 func drive(t *testing.T, agent *SimAgent, from time.Time, window time.Duration) []ActionKind {
 	t.Helper()

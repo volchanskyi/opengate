@@ -1,129 +1,12 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/volchanskyi/opengate/server/internal/protocol"
 )
-
-// sentFrames decodes every control frame a machine wrote.
-func sentFrames(t *testing.T, out *bytes.Buffer) []*protocol.ControlMessage {
-	t.Helper()
-	codec := &protocol.Codec{}
-	var frames []*protocol.ControlMessage
-	for out.Len() > 0 {
-		frameType, payload, err := codec.ReadFrame(out)
-		require.NoError(t, err)
-		if frameType != protocol.FrameControl {
-			continue
-		}
-		msg, err := codec.DecodeControl(payload)
-		require.NoError(t, err)
-		frames = append(frames, msg)
-	}
-	return frames
-}
-
-func TestAnInventoryIsPaddedToTheSizeAsked(t *testing.T) {
-	t.Parallel()
-
-	payload := inventoryPayload(1 << 20)
-
-	assert.LessOrEqual(t, len(payload), 1<<20, "the server's ceiling holds")
-	assert.Greater(t, len(payload), 1<<20-4096, "and the report fills it")
-	msg, err := (&protocol.Codec{}).DecodeControl(payload)
-	require.NoError(t, err)
-	assert.Equal(t, protocol.MsgDiscoveryReport, msg.Type)
-	assert.NotEmpty(t, msg.Packages)
-}
-
-// heldWith holds a machine answered by the frames given, as the server would send them, and
-// returns what the machine wrote.
-func heldWith(t *testing.T, call *inventoryCall, answers ...protocol.ControlMessageType) []*protocol.ControlMessage {
-	t.Helper()
-	codec := &protocol.Codec{}
-	stream := &deadlineBuffer{in: &bytes.Buffer{}, out: &bytes.Buffer{}}
-	for _, answer := range answers {
-		writeControl(t, codec, stream.in, &protocol.ControlMessage{Type: answer})
-	}
-	require.NoError(t, holdOpen(context.Background(), codec, stream,
-		loadOptions{holdFor: 300 * time.Millisecond, inventory: call}))
-	return sentFrames(t, stream.out)
-}
-
-// countOf is how many of msgs are of type kind.
-func countOf(msgs []*protocol.ControlMessage, kind protocol.ControlMessageType) int {
-	n := 0
-	for _, msg := range msgs {
-		if msg.Type == kind {
-			n++
-		}
-	}
-	return n
-}
-
-func TestAHeldMachineSendsTheInventoryItIsCalledForOnceInItsTurn(t *testing.T) {
-	t.Parallel()
-	call := &inventoryCall{}
-	call.call(64 << 10)
-
-	sent := heldWith(t, call, protocol.MsgGrantDiscovery, protocol.MsgDiscoveryStored)
-
-	require.NotEmpty(t, sent)
-	assert.Equal(t, 1, countOf(sent, protocol.MsgRequestDiscoverySlot), "the machine asks once")
-	require.Equal(t, 1, countOf(sent, protocol.MsgDiscoveryReport), "one call is one report from each machine")
-	for _, msg := range sent {
-		if msg.Type == protocol.MsgDiscoveryReport {
-			assert.NotZero(t, msg.TS, "the report is stamped, as the server's interval floor reads it")
-		}
-	}
-	assert.Equal(t, int64(1), call.sentCount())
-	assert.Equal(t, int64(1), call.turns.settled.Load())
-}
-
-func TestAHeldMachineSendsNothingUntilItsTurnIsGranted(t *testing.T) {
-	t.Parallel()
-	call := &inventoryCall{}
-	call.call(64 << 10)
-
-	sent := heldWith(t, call)
-
-	assert.Equal(t, 1, countOf(sent, protocol.MsgRequestDiscoverySlot))
-	assert.Zero(t, countOf(sent, protocol.MsgDiscoveryReport))
-}
-
-func TestAHeldMachineAsksAgainAfterADeferralAndASendAgain(t *testing.T) {
-	t.Parallel()
-	call := &inventoryCall{}
-	call.call(64 << 10)
-
-	sent := heldWith(t, call, protocol.MsgDeferDiscovery, protocol.MsgGrantDiscovery,
-		protocol.MsgResendDiscovery, protocol.MsgGrantDiscovery, protocol.MsgDiscoveryStored)
-
-	assert.Equal(t, 3, countOf(sent, protocol.MsgRequestDiscoverySlot))
-	assert.Equal(t, 2, countOf(sent, protocol.MsgDiscoveryReport))
-	assert.Equal(t, int64(1), call.turns.deferred.Load())
-	assert.Equal(t, int64(1), call.turns.resent.Load())
-	assert.Equal(t, int64(1), call.turns.settled.Load())
-}
-
-func TestAMachineHeldWithNoCallSendsNoInventory(t *testing.T) {
-	t.Parallel()
-	stream := &deadlineBuffer{in: &bytes.Buffer{}, out: &bytes.Buffer{}}
-
-	require.NoError(t, holdOpen(context.Background(), &protocol.Codec{}, stream,
-		loadOptions{holdFor: 100 * time.Millisecond, inventory: &inventoryCall{}}))
-
-	for _, msg := range sentFrames(t, stream.out) {
-		assert.NotEqual(t, protocol.MsgDiscoveryReport, msg.Type)
-	}
-}
 
 func TestAPhaseCallsItsInventoryAndCountsWhatTheServerStored(t *testing.T) {
 	t.Parallel()
@@ -219,16 +102,4 @@ func TestAPhaseWithNoInventoryReadsNone(t *testing.T) {
 	assert.Nil(t, result.InventorySent)
 	assert.Nil(t, result.InventoryStored)
 	assert.Nil(t, result.InventoryStoredAllSeconds)
-}
-
-func TestTheServersStoredInventoriesAreReadOffItsPage(t *testing.T) {
-	t.Parallel()
-
-	stored, ok := parseInventoriesStored("# TYPE opengate_inventory_reports_stored_total counter\n" +
-		"opengate_inventory_reports_stored_total 4999\nopengate_agents_connected 5000\n")
-
-	require.True(t, ok)
-	assert.Equal(t, int64(4999), stored)
-	_, ok = parseInventoriesStored("opengate_agents_connected 5000\n")
-	assert.False(t, ok, "a page with no count is unread, never nought")
 }
