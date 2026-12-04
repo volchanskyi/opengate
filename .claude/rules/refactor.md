@@ -9,7 +9,7 @@ start and finish), [`scripts/precommit-gauntlet.sh`](../../scripts/precommit-gau
 (the pass), [`.claude/hooks/git-post-commit.sh`](../hooks/git-post-commit.sh)
 and [`.claude/hooks/pretooluse-git-push-guard.sh`](../hooks/pretooluse-git-push-guard.sh)
 (refactor marker), the write guards (no hand-written marker). **No bypass.** Why:
-[ADR-132](../../docs/adr/ADR-132-a-pass-is-a-record-the-commit-asks-for.md).
+[below](#why).
 
 ## The order
 
@@ -103,8 +103,18 @@ commit tomorrow. SonarCloud, lints and e2e gate on full-repo state.
   same way: `/refactor`. With nothing tracked left uncommitted, its finish marks
   HEAD.
 
-## Multi-PR rollouts
+## Why
 
-- Every PR passes the gate, including docs-only PRs.
-- Exception: a fast-follow commit fixing a CI failure already reported by a
-  previous push.
+- A Claude Code `PreToolUse` hook past its time limit is cancelled, and the tool call goes ahead,
+  so a gate inside a hook gives no answer at its limit. The gauntlet is a step of its own with no
+  time limit, and the commit reads only its record, which takes seconds.
+- Git's own `pre-commit` check reads the same two records inside the commit command, which no tool
+  can abandon, so a commit guard that times out still leaves the commit refused. The commit and
+  push guards carry `onFailure: "block"`, so a stalled fetch inside either refuses the call.
+- The pass is timed from its run's start, when the advisory lookups happen: an hour leaves time to
+  write the message and commit, and a pass that sat longer meets advisories published since.
+- The commit guard refuses `-n` anywhere in a commit's option cluster, since git reads `-nm x` as
+  no-verify plus a message, and a `core.hooksPath` set through `-c`, `GIT_CONFIG_PARAMETERS` or
+  `GIT_CONFIG_COUNT`, since each skips git's own check.
+- A rebase and a cherry-pick commit without running `pre-commit`, so their commits reach the remote
+  only through the push guard, which reads the refactor marker.

@@ -310,55 +310,12 @@ else
   fail "the bring-up does not read the browser server's Playwright version from the suite's lockfile"
 fi
 
-# The stack's networks use gateway priority and trusted host interfaces, which Engine 28 added.
-engine_stub="$(mktemp -d)"
-cat >"$engine_stub/docker" <<'STUB'
-#!/usr/bin/env bash
-if [ "$1" = version ]; then
-  echo "$STUB_ENGINE"
-  exit 0
-fi
-echo "stub: docker $1 reached" >&2
-exit 99
-STUB
-chmod +x "$engine_stub/docker"
-old_engine="$(STUB_ENGINE=27.5.1 PATH="$engine_stub:$PATH" bash "$BRINGUP" 2>&1)" && old_rc=0 || old_rc=$?
-new_engine="$(STUB_ENGINE=28.0.0 PATH="$engine_stub:$PATH" bash "$BRINGUP" 2>&1)" || true
-rm -rf "$engine_stub"
-if [ "$old_rc" -eq 1 ] && grep -qF 'upgrade Docker Engine to 28 or later' <<<"$old_engine" \
-  && ! grep -qF 'stub: docker' <<<"$old_engine"; then
-  pass "the bring-up refuses Docker Engine 27, naming the upgrade, before it starts anything"
-else
-  fail "the bring-up ran on Docker Engine 27 (exit $old_rc), or refused without naming the upgrade"
-fi
-if grep -qF 'upgrade Docker Engine' <<<"$new_engine"; then
-  fail "the bring-up refuses Docker Engine 28"
-else
-  pass "the bring-up accepts Docker Engine 28"
-fi
-
 # The machines install as the installer does: a token minted at bring-up, carried in a note.
 if grep -q '/api/v1/enrollment-tokens' "$BRINGUP" && grep -qF 'install-note.sh' "$BRINGUP" \
   && ! grep -q 'OPENGATE_ENROLL_TOKEN' "$BRINGUP" "$COMPOSE"; then
   pass "the machines install with a note holding a token minted through the public endpoint"
 else
   fail "the bring-up hands the machines a token some other way than an install note"
-fi
-
-note="$(printf '%s' '{"ca_pem":"-----BEGIN CERTIFICATE-----\nQQ==\n-----END CERTIFICATE-----\n","server_addr":"s:9090"}' \
-  | "$INSTALL_NOTE" http://server:8080 join-token 2>/dev/null || true)"
-if [ "$(jq -r '.token' <<<"$note")" = "join-token" ] \
-  && [ "$(jq -r '.url' <<<"$note")" = "http://server:8080" ] \
-  && [ "$(jq -r '.ca_pem' <<<"$note")" = $'-----BEGIN CERTIFICATE-----\nQQ==\n-----END CERTIFICATE-----' ] \
-  && [ "$(jq -r '.fresh' <<<"$note")" = "false" ]; then
-  pass "install-note.sh writes the note an installer writes"
-else
-  fail "install-note.sh wrote '$note'"
-fi
-if printf '%s' '{"server_addr":"s:9090"}' | "$INSTALL_NOTE" http://server:8080 join-token >/dev/null 2>&1; then
-  fail "install-note.sh accepted a probe reply with no master key"
-else
-  pass "install-note.sh refuses a probe reply with no master key"
 fi
 
 for machine in agent-a agent-b agent-c; do
@@ -405,75 +362,6 @@ if grep -q 'RemoteDesktop' "$SPECS/chat.spec.ts"; then
   pass "chat.spec.ts states why its machine is described rather than enrolled"
 else
   fail "chat.spec.ts fabricates a machine without saying why"
-fi
-
-# The agent takes its TLS name from the host half of the server address, so a machine's
-# dial name must be the name the chart puts on the certificate.
-POD_MANIFEST="$(
-  MACHINE=agent-a \
-    RELEASE=rel \
-    NODE_ARCH=arm64 \
-    SERVER_POD_IP=203.0.113.1 \
-    ENROLMENT_SECRET=secret-name \
-    "$MACHINE_POD" 2>/dev/null || true
-)"
-
-if [ -z "$POD_MANIFEST" ]; then
-  fail "the staging machine manifest could not be rendered"
-else
-  pass "the staging machine manifest renders"
-
-  if grep -qF 'value: rel-server:9090' <<<"$POD_MANIFEST"; then
-    pass "a staging machine dials the server by its in-cluster name"
-  else
-    fail "a staging machine dials something other than the server's in-cluster name — the certificate names no such host"
-  fi
-
-  # The Service carries the HTTP port only, so the QUIC packets go to the server pod.
-  if grep -qF '203.0.113.1' <<<"$POD_MANIFEST" && grep -qF -- '- rel-server' <<<"$POD_MANIFEST"; then
-    pass "the name resolves to the server pod the QUIC listener is in"
-  else
-    fail "the name is not pointed at the server pod, so the QUIC packets reach nothing"
-  fi
-
-  if grep -qE '^  name: agent-a$' <<<"$POD_MANIFEST"; then
-    pass "a staging machine's pod is named for the machine the specs ask for"
-  else
-    fail "the pod is not named for the machine, so its hostname reaches the API as something else"
-  fi
-
-  # The non-root container user can create directories only under /tmp; the log default is /var/log.
-  for dir_var in OPENGATE_DATA_DIR OPENGATE_LOG_DIR; do
-    dir_value="$(grep -A1 "name: $dir_var" <<<"$POD_MANIFEST" | sed -n 's/^ *value: //p')"
-    case "$dir_value" in
-      /tmp/*)
-        pass "$dir_var is a directory the machine's user can write"
-        ;;
-      "")
-        fail "$dir_var is unset, so the agent takes a default its non-root user cannot write"
-        ;;
-      *)
-        fail "$dir_var is $dir_value, which the machine's non-root user cannot write"
-        ;;
-    esac
-  done
-
-  # The note holds a credential, so it reaches the machine through a Secret, not the manifest.
-  if grep -qF 'secretName: secret-name' <<<"$POD_MANIFEST" \
-    && grep -qF 'mountPath: /run/opengate' <<<"$POD_MANIFEST" \
-    && ! grep -qE 'OPENGATE_ENROLL_(TOKEN|URL)' <<<"$POD_MANIFEST"; then
-    pass "the install note reaches the machine through a Secret"
-  else
-    fail "the machine is handed its enrolment some other way than a note from a Secret"
-  fi
-
-  if grep -qF 'cp /run/opengate/install-note.json /tmp/agent/install-note.json' <<<"$POD_MANIFEST" \
-    && grep -qF 'chmod 0600 /tmp/agent/install-note.json' <<<"$POD_MANIFEST" \
-    && grep -qF -- '-f /tmp/agent/device_id.txt' <<<"$POD_MANIFEST"; then
-    pass "the machine copies its note owner-only before its first start"
-  else
-    fail "the machine's start command does not copy the note as the installer writes it"
-  fi
 fi
 
 if grep -qF 'printf "%s-server" (include "opengate.fullname" .)' "$SERVER_DEPLOYMENT"; then

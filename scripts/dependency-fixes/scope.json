@@ -41,36 +41,12 @@
       "reason": "policy fixtures name images the policies refuse or admit"
     },
     {
-      "path": "scripts/check-comments/*_test.go",
-      "reason": "comment-checker fixtures quote Dockerfile text"
-    },
-    {
-      "path": "scripts/tests/check-comments.test.sh",
-      "reason": "comment-checker fixtures quote Dockerfile text"
-    },
-    {
       "path": "scripts/tests/perf-stack.test.sh",
       "reason": "a fixture names a tag no registry holds"
     },
     {
       "path": "testdata/*",
       "reason": "protocol fixtures carry a host's container inventory"
-    },
-    {
-      "path": "scripts/tests/dependency-fixes-*.test.sh",
-      "reason": "the check's own fixtures name images, installs and releases no registry holds"
-    },
-    {
-      "path": "scripts/tests/fixtures/dependency-fixes/*",
-      "reason": "the check's own fakes answer for releases no registry holds"
-    },
-    {
-      "path": "scripts/tests/running-images-check.test.sh",
-      "reason": "the read-back's fixtures name an image the cluster runs that nothing declares"
-    },
-    {
-      "path": "scripts/tests/deploy-images-platform-check.test.sh",
-      "reason": "the deploy check's fixtures name images and tags no registry holds"
     }
   ],
   "images": [

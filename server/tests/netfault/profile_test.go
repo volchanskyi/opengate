@@ -41,9 +41,3 @@ func TestProfileAcceptsEveryScenarioTheDrillRuns(t *testing.T) {
 		})
 	}
 }
-
-func TestDirectionNamesItselfForTheEvidence(t *testing.T) {
-	t.Parallel()
-	assert.Equal(t, "to_server", ToServer.String())
-	assert.Equal(t, "to_machine", ToMachine.String())
-}

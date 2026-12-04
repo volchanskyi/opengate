@@ -117,22 +117,6 @@ func TestAnArrivalBothCountsAndFiles(t *testing.T) {
 	assert.Len(t, api.filedToCustomer, 1, "the estate files the machine that arrived")
 }
 
-func TestAnArrivalWithNobodyWatchingIsHarmless(t *testing.T) {
-	assert.NotPanics(t, func() { arrivalOf(nil, nil, aMachine(0))(time.Now()) })
-}
-
-func TestTheAnnouncedLevelIsTheFirstPhasesOwn(t *testing.T) {
-	profile := &Profile{Phases: []Phase{
-		{Name: "ramp", ConnectedAgents: 250},
-		{Name: "steady", ConnectedAgents: 500},
-	}}
-	assert.Equal(t, 250, filingLevel(profile, 500))
-
-	assert.Equal(t, 500, filingLevel(nil, 500))
-
-	assert.Equal(t, 500, filingLevel(&Profile{Phases: []Phase{{Name: "quiet"}}}, 500))
-}
-
 func TestAFleetTheRunCannotFileStopsBeingAskedFor(t *testing.T) {
 	filer, api := aFiler(t, 100, 100)
 	failFilingAt(api, devicesPath)

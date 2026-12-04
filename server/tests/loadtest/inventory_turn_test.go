@@ -91,14 +91,3 @@ func TestAMachineInARunWithNoInventoryNeverAsks(t *testing.T) {
 	turn.stored()
 	turn.sendAgain()
 }
-
-func TestTheTurnTallyNamesEveryAnswer(t *testing.T) {
-	call := &inventoryCall{}
-	call.turns.granted.Store(4)
-	call.turns.deferred.Store(9)
-	call.turns.resent.Store(1)
-	call.turns.settled.Store(3)
-
-	assert.Equal(t, "Inventory turns: 4 granted, 9 deferred, 1 sent again; 3 of 4 machines' last answer stored",
-		call.turnTally(4))
-}

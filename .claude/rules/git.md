@@ -24,10 +24,9 @@ commit.
 
 ## Commit / push atomicity
 
-- Commit and push are a single handoff. The post-commit hook pushes a commit
-  made from content a finished `/refactor` and a gauntlet pass both name
-  ([`refactor.md`](refactor.md)); when it cannot, push by hand immediately
-  before yielding.
+- Commit and push are a single handoff: the post-commit hook pushes
+  ([`refactor.md`](refactor.md#pushing)); when it cannot, push by hand
+  immediately before yielding.
 - Never leave committed changes un-pushed after the implementation is complete.
 
 ## Identity

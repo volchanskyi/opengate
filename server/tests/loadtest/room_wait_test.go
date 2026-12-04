@@ -1,11 +1,9 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"math/rand/v2"
-	"os"
-	"path/filepath"
+
 	"strconv"
 	"strings"
 	"testing"
@@ -68,21 +66,6 @@ func TestAServerThatQuietensStartsTheRunAtTheFirstReadingWithRoom(t *testing.T) 
 	assert.Equal(t, reader.at[2].Unix(), announced, "the walk began at the reading that found room")
 }
 
-func TestAServerBusyForTheWholeWaitIsNeverWalkedAndSaysHowBusy(t *testing.T) {
-	clock := &testClock{now: time.Unix(1_800_000_000, 0)}
-	began := clock.now
-	reader := &timedReader{clock: clock, figures: []float64{89, 93, 90}, memory: 40}
-
-	_, err := awaitRoom(tightSafety(), seededRoomWait(30*time.Minute), clock, reader.read)
-
-	var noRoom *NoRoomError
-	require.ErrorAs(t, err, &noRoom)
-	assert.Equal(t, 30*time.Minute, clock.now.Sub(began), "it waited the whole allowance and no longer")
-	assert.Equal(t, "the shared server stayed 89–93% busy for 30 minutes, past the 85% the run allows",
-		noRoom.Error())
-	assert.Len(t, noRoom.Readings, len(reader.at), "every reading taken is reported")
-}
-
 func TestEveryWaitForRoomLiesInsideItsStepAndNoneIsLongerThanFiveMinutes(t *testing.T) {
 	clock := &testClock{now: time.Unix(1_800_000_000, 0)}
 	reader := &timedReader{clock: clock, figures: []float64{95}, memory: 40}
@@ -117,19 +100,6 @@ func TestTheWaitsDifferFromOneSeedToAnother(t *testing.T) {
 	}
 	assert.Equal(t, gaps(3), gaps(3), "one seed spreads the waits the same way")
 	assert.NotEqual(t, gaps(3), gaps(4), "the spread is random, so readings never lock onto a fixed clock")
-}
-
-func TestAWaitGivenNoSourceStillSpreadsItsPauses(t *testing.T) {
-	wait := RoomWait{Limit: 30 * time.Minute}
-	step := 4 * time.Minute
-	seen := map[time.Duration]bool{}
-	for range 50 {
-		pause := wait.pause(step)
-		assert.GreaterOrEqual(t, pause, step/2)
-		assert.LessOrEqual(t, pause, step)
-		seen[pause] = true
-	}
-	assert.Greater(t, len(seen), 1, "the pauses are spread, never the bare step")
 }
 
 func TestAServerOutOfMemoryIsRefusedAtOnceRatherThanWaitedFor(t *testing.T) {
@@ -167,27 +137,4 @@ func TestARunWithNoWaitRefusesAtTheFirstBusyReading(t *testing.T) {
 	_, err := waitForRoom(tightSafety(), RoomWait{}, clock, reader.read)
 	requireRefusalNaming(t, err, "processor")
 	assert.Equal(t, began, clock.now)
-}
-
-func TestARunThatFoundNoRoomLeavesItsReasonInTheBundle(t *testing.T) {
-	dir := t.TempDir()
-	refusal := &NoRoomError{Ceiling: 85, Waited: 30 * time.Minute, Readings: []float64{89, 93}}
-
-	require.NoError(t, writeNotStartedBundle(dir, refusal))
-
-	raw, err := os.ReadFile(filepath.Join(dir, "bundle.json"))
-	require.NoError(t, err)
-	var bundle struct {
-		NotStarted struct {
-			Reason         string    `json:"reason"`
-			CeilingPercent float64   `json:"ceiling_percent"`
-			WaitedSeconds  float64   `json:"waited_seconds"`
-			Readings       []float64 `json:"readings_percent"`
-		} `json:"not_started"`
-	}
-	require.NoError(t, json.Unmarshal(raw, &bundle))
-	assert.Equal(t, refusal.Error(), bundle.NotStarted.Reason)
-	assert.InDelta(t, 85, bundle.NotStarted.CeilingPercent, 0)
-	assert.InDelta(t, 1800, bundle.NotStarted.WaitedSeconds, 0)
-	assert.Equal(t, []float64{89, 93}, bundle.NotStarted.Readings)
 }

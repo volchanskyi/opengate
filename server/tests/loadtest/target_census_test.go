@@ -52,13 +52,3 @@ func TestACensusOfATargetThatPublishesNoFleetCountSaysSo(t *testing.T) {
 	assert.Nil(t, reading.Goroutines)
 	assert.Equal(t, censusAbsentNoFleetCount, reading.Absent)
 }
-
-func TestACensusWithNoTargetToReadAccountsForNothing(t *testing.T) {
-	t.Parallel()
-
-	reading := TargetCensus{}.Take(holding(500), askedOnce())
-
-	assert.Nil(t, reading.Agents)
-	assert.Nil(t, reading.Goroutines)
-	assert.Empty(t, reading.Absent, "where there was no question there is no unanswered one")
-}

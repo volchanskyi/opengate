@@ -5,12 +5,11 @@
 # Environment:
 #   TELEGRAM_BOT_TOKEN  (required) the bot the message is sent as
 #   TELEGRAM_CHAT_ID    (required) the chat it is sent to
-#   TELEGRAM_API_BASE             where to send it (default https://api.telegram.org)
 #
 # Usage: telegram-alert.sh <message>       or       ... | telegram-alert.sh
 set -euo pipefail
 
-API_BASE="${TELEGRAM_API_BASE:-https://api.telegram.org}"
+API_BASE=https://api.telegram.org
 
 # Telegram refuses a longer message; the head is cut because the tail says where to look.
 CEILING=4000

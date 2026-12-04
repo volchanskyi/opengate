@@ -17,6 +17,28 @@ so a fleet's return time is its size divided by that rate (Azure IoT Hub's form)
 
 ## Decision
 
+**Sixty-four tasks stand ready to take connected machines in.** `quic-go` holds
+at most 32 finished connections for the server's `Accept` and refuses the next
+with `CONNECTION_REFUSED`, after the machine has paid for its handshake. Once the
+server has spent its processor allowance, the task taking connections in loses its
+turn to every goroutine woken after it on the same processor; on the workstation at
+0.21875 of a processor, the ARM runner's pace, up to 40 handshakes finished during
+one such wait. `quic-go` hands a finished connection straight to a task already
+waiting before it uses one of its places, so the listener keeps 64 tasks waiting
+([`server.go`](../../server/internal/agentapi/server.go)) and a held-back server
+takes in 96: one task takes 33 and eight take 40, measured on a 32-place channel
+whose woken receivers never ran, and the 64 hold 96 KB. A task per machine a
+server is promised would hold about 11.5 MB, and a task started by each handshake
+needs processor time of its own before its machine finishes. At the ARM runner's
+pace three rehearsals of 4,000 machines refused none and read 95% signed in at
+68 s, as one task's best runs did. At 0.1875, where one task refused 7, the 64
+refused none but signed in 764 machines in 180 s against 3,800, and told machines
+to come back 43,617 times against 16,760: a server pushed past its pace spends
+more on machines it then turns away. A task stops on any other error from
+`Accept`, which `quic-go` gives only once the listener has closed, and the server
+exits so that its supervisor starts it again, as `quic-go`'s own HTTP/3 server
+stops and as the server's web ports exit.
+
 **A set number of sign-ins run at once; the rest wait connected.** The number is
 8 per processor of the container's allowance, read from its quota at start
 ([`cpulimit.go`](../../server/internal/app/cpulimit.go)), never below one

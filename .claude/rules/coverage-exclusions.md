@@ -47,8 +47,9 @@ Not reasons, and an entry resting on one is removed:
 
 ### The lists must agree
 
-- The four places that list exclusions hold the same entries
-  ([ADR-091](../../docs/adr/ADR-091-coverage-reports.md) names them).
+- The four places that list exclusions hold the same entries: the three
+  [ADR-091](../../docs/adr/ADR-091-coverage-reports.md) names, and the same
+  coverage checks in [`precommit-gauntlet.sh`](../../scripts/precommit-gauntlet.sh).
 - The guard fails when the Rust ignore lists disagree.
 
 ### The report has to be readable by the scanner that reads it

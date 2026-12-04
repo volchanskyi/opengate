@@ -109,20 +109,10 @@ the commit from 854 to 797 µs against the anchor's 716.
 **The baseline names every benchmark the suites run.** A benchmark it names that
 tonight did not run fails the night, so a deleted or renamed benchmark never
 leaves judgement silently; removing or renaming one edits the baseline in the
-same commit. The gauntlet compares the names its Rust test-mode run prints with
-the baseline's Rust rows both ways
-([`benchmark-local-check.sh`](../../scripts/benchmark-local-check.sh)), and refuses
-a Go row naming no benchmark.
-
-**Allocations are held at commit time; time is held nightly.** Allocation counts
-and bytes depend on the code and the processor count, not the machine's speed. At
-the runner's processor count a workstation reads CI's figures within one
-percent, against 1.9% at its own count, so the gauntlet runs the Go benchmarks at
-that count and holds them to the baseline's tolerance.
+same commit.
 
 **Every benchmark suite runs nightly.** The nightly runs every Criterion suite of
-the three crates that carry one, and the gauntlet runs each once, so a suite that
-stops compiling or panics fails the commit.
+the three crates that carry one.
 
 ## Consequences
 

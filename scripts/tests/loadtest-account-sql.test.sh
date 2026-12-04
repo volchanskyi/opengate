@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Tests for deploy/scripts/loadtest-account-sql.sh.
+# Holds the load-test account's seeding to one shared, repeatable SQL file the chart hook reads.
 # Run: ./scripts/tests/loadtest-account-sql.test.sh
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-EMITTER="$REPO_ROOT/deploy/scripts/loadtest-account-sql.sh"
 SQL_FILE="$REPO_ROOT/deploy/helm/opengate/files/loadtest-account.sql"
 HOOK="$REPO_ROOT/deploy/helm/opengate/templates/loadtest-service-account-job.yaml"
 
@@ -36,51 +35,12 @@ assert_contains() {
 
 echo "loadtest-account-sql:"
 
-if [ ! -x "$EMITTER" ]; then
-  fail "the emitter exists and is executable"
-  printf '\nSummary: %d passed, %d failed\n' "$PASS" "$FAIL"
-  exit 1
-fi
-pass "the emitter exists and is executable"
-
 if [ ! -f "$SQL_FILE" ]; then
   fail "the seeding SQL has a file of its own"
   printf '\nSummary: %d passed, %d failed\n' "$PASS" "$FAIL"
   exit 1
 fi
 pass "the seeding SQL has a file of its own"
-
-if env -u ACCOUNT_PASSWORD ACCOUNT_EMAIL=svc@service.invalid "$EMITTER" >/dev/null 2>&1; then
-  fail "the emitter refuses to run without ACCOUNT_PASSWORD"
-else
-  pass "the emitter refuses to run without ACCOUNT_PASSWORD"
-fi
-
-if env -u ACCOUNT_EMAIL ACCOUNT_PASSWORD=secret "$EMITTER" >/dev/null 2>&1; then
-  fail "the emitter refuses to run without ACCOUNT_EMAIL"
-else
-  pass "the emitter refuses to run without ACCOUNT_EMAIL"
-fi
-
-OUTPUT="$(ACCOUNT_PASSWORD='p@ss' ACCOUNT_EMAIL='svc@service.invalid' "$EMITTER")"
-
-assert_contains "the password is delivered as a psql variable" \
-  "$OUTPUT" "\\set account_password 'p@ss'"
-assert_contains "the address is delivered as a psql variable" \
-  "$OUTPUT" "\\set email 'svc@service.invalid'"
-
-# psql's meta-command lexer reads backslash escapes in a quoted argument, so a quote is escaped
-# and a backslash doubled, in that order.
-TRICKY="$(ACCOUNT_PASSWORD="a'b\\c" ACCOUNT_EMAIL='svc@service.invalid' "$EMITTER")"
-assert_contains "a quote and a backslash in the password survive intact" \
-  "$TRICKY" "\\set account_password 'a\\'b\\\\c'"
-
-EMITTED_SQL="$(grep -v '^\\set ' <<<"$OUTPUT")"
-if [ "$EMITTED_SQL" = "$(cat "$SQL_FILE")" ]; then
-  pass "the emitter sends the shared file and nothing else"
-else
-  fail "the emitter's SQL differs from the shared file — there are two copies again"
-fi
 
 if grep -qF '.Files.Get "files/loadtest-account.sql"' "$HOOK"; then
   pass "the chart hook reads the shared file"

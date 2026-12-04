@@ -4,7 +4,6 @@
 # Environment:
 #   KUBECTL_RETRY_ATTEMPTS  how many times in total (default 4)
 #   KUBECTL_RETRY_DELAY     seconds between attempts (default 3)
-#   KUBECTL_RETRY_BIN       the kubectl to run (default: kubectl on PATH)
 #
 # Usage:  . scripts/lib/kubectl-retry.sh   then   kubectl_retry <kubectl args...>
 
@@ -25,7 +24,6 @@ KUBECTL_RETRY_LOST=75
 kubectl_retry() {
   local attempts="${KUBECTL_RETRY_ATTEMPTS:-4}"
   local delay="${KUBECTL_RETRY_DELAY:-3}"
-  local bin="${KUBECTL_RETRY_BIN:-kubectl}"
   local retryable="$KUBECTL_RETRY_TRANSPORT"
   local stdin_copy="" landed="" status=0 attempt=1
   local stderr_copy
@@ -49,9 +47,9 @@ kubectl_retry() {
   while :; do
     status=0
     if [ -n "$stdin_copy" ]; then
-      "$bin" "$@" <"$stdin_copy" 2>"$stderr_copy" || status=$?
+      kubectl "$@" <"$stdin_copy" 2>"$stderr_copy" || status=$?
     else
-      "$bin" "$@" 2>"$stderr_copy" </dev/null || status=$?
+      kubectl "$@" 2>"$stderr_copy" </dev/null || status=$?
     fi
 
     if [ "$status" -eq 0 ]; then

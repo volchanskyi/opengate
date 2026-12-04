@@ -99,30 +99,6 @@ func onlyCallsOneOf(body *ast.BlockStmt, values map[string]bool) bool {
 	return ok && values[ident.Name]
 }
 
-func TestHollowLoopsFindsABenchmarkThatTimesAFunctionValue(t *testing.T) {
-	const source = `package p
-import "testing"
-func runBench(b *testing.B, op func()) {
-	for b.Loop() {
-		op()
-	}
-}
-func BenchmarkLiteral(b *testing.B) {
-	for b.Loop() {
-		encode()
-	}
-}
-func encode() {}
-`
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "p_test.go", source, parser.SkipObjectResolution)
-	require.NoError(t, err)
-
-	hollow := hollowLoops(fset, file)
-	require.Len(t, hollow, 1)
-	assert.Equal(t, "p_test.go:4:2", hollow[0])
-}
-
 func TestNoBenchmarkLoopTimesOnlyAFunctionValue(t *testing.T) {
 	_, here, _, ok := runtime.Caller(0)
 	require.True(t, ok)

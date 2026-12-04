@@ -8,7 +8,6 @@
 #   SONAR_TOKEN             (required) the token the scan uses
 #   SONAR_SCAN_ATTEMPTS     attempts against a transient failure, default 3
 #   SONAR_SCAN_RETRY_SLEEP  seconds per attempt number between attempts, default 15
-#   DOCKER_BIN              docker binary, default docker (stubbed in tests)
 #
 # Exit codes:
 #   0  the analysis passed the quality gate
@@ -19,7 +18,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/tool-versions.sh
 . "$SCRIPT_DIR/lib/tool-versions.sh"
-DOCKER_BIN="${DOCKER_BIN:-docker}"
 attempts="${SONAR_SCAN_ATTEMPTS:-3}"
 retry_sleep="${SONAR_SCAN_RETRY_SLEEP:-15}"
 
@@ -59,7 +57,7 @@ done < <(sed -n 's/^sonar\.[a-z.]*\.reportPaths=//p' sonar-project.properties | 
 # The worktree and the repository's git directory are mounted at their own paths, which the
 # worktree's link names. The caller's user owns both.
 scan() {
-  "$DOCKER_BIN" run --rm \
+  docker run --rm \
     --user "$(id -u):$(id -g)" \
     -e SONAR_TOKEN="$SONAR_TOKEN" \
     -e SONAR_USER_HOME=/tmp/.sonar \

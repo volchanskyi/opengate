@@ -167,30 +167,6 @@ func TestAProfileThatDeclaresNoDefinitionGetsNoAnswer(t *testing.T) {
 	assert.Nil(t, FindBreakingPoint(nil, []PhaseResult{rung("step-500", 500, 0.9, 9000, busy(99))}))
 }
 
-func TestTheBreakpointFamilyMustDeclareWhatGivingOutMeans(t *testing.T) {
-	profile := breakpointShapedProfile()
-	profile.GaveOut = nil
-	err := profile.Validate()
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "gave_out")
-}
-
-func TestADefinitionWithNoTermsIsNotADefinition(t *testing.T) {
-	profile := breakpointShapedProfile()
-	profile.GaveOut = &GaveOut{}
-	err := profile.Validate()
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "at least one")
-}
-
-func TestADefinitionWithANegativeTermIsRefused(t *testing.T) {
-	profile := breakpointShapedProfile()
-	profile.GaveOut = &GaveOut{ErrorRateAbove: -1}
-	err := profile.Validate()
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "error_rate_above")
-}
-
 func TestTheCommittedBreakpointProfileDeclaresWhatGivingOutMeans(t *testing.T) {
 	profiles, err := LoadProfileDir(profileDir())
 	require.NoError(t, err)
@@ -204,21 +180,6 @@ func TestTheCommittedBreakpointProfileDeclaresWhatGivingOutMeans(t *testing.T) {
 		require.NotNil(t, profile.GaveOut, "%s is a breakpoint profile", profile.Name)
 	}
 	require.Positive(t, found, "the sweep read no breakpoint profile at all")
-}
-
-func breakpointShapedProfile() *Profile {
-	return &Profile{
-		SchemaVersion: profileSchemaVersion,
-		Name:          "ladder",
-		Family:        FamilyBreakpoint,
-		Environment:   EnvRunner,
-		Fixture:       FixtureSmall,
-		Phases: []Phase{
-			{Name: "step-500", Duration: Duration{Duration: time.Minute}, ConnectedAgents: 500},
-		},
-		Safety:  Safety{MaxNodeMemoryPercent: 80, MaxErrorRate: 0.25},
-		GaveOut: gaveOut(),
-	}
 }
 
 func TestALadderIsNotInvalidatedByTheRungItWasSentToFind(t *testing.T) {

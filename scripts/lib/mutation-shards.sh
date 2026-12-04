@@ -322,7 +322,7 @@ mutation_web_shard_budget_minutes() {
 }
 
 mutation_go_shards() {
-  echo "go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability-harness go-composition-root"
+  echo "go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability go-composition-root"
 }
 
 mutation_all_shards() {
@@ -346,14 +346,14 @@ mutation_go_shard_scan_path() {
 }
 
 # A CLI -E overrides .gremlins.yaml exclude-files, so each run restates them in walk coordinates;
-# cmd/meshserver is excluded whole because every source in it is the process's own wiring.
+# cmd/meshserver is the process's own wiring, and the harness-dirs.sh folders hold test code.
 mutation_go_global_excludes() {
   case "${1:-.}" in
     ./internal)
-      echo 'openapi_gen\.go|^testutil/|^faulttest/'
+      echo 'openapi_gen\.go|^testutil/|^faulttest/|^testpg/|^testvm/|^testreaper/'
       ;;
     .)
-      echo 'openapi_gen\.go|^cmd/meshserver/|^tests/loadtest/main\.go$|^tests/netfault/main\.go$|^tests/storeprobe/main\.go$|^tests/cpubench/main\.go$|^internal/testutil/|^internal/faulttest/'
+      echo 'openapi_gen\.go|^cmd/meshserver/|^tests/loadtest/|^tests/netfault/|^tests/storeprobe/|^tests/cpubench/|^internal/testutil/|^internal/faulttest/|^internal/testpg/|^internal/testvm/|^internal/testreaper/'
       ;;
     *)
       echo "unknown mutation scan path: $1" >&2
@@ -464,8 +464,8 @@ mutation_go_shard_units() {
     go-relay-signaling)
       echo "dir:internal/relay dir:internal/signaling dir:internal/clientapi dir:internal/stunhelper"
       ;;
-    go-observability-harness)
-      echo "dir:internal/telemetry dir:internal/metrics dir:internal/testpg dir:internal/testvm dir:internal/testreaper dir:tests/loadtest dir:tests/netfault dir:tests/storeprobe dir:tests/cpubench"
+    go-observability)
+      echo "dir:internal/telemetry dir:internal/metrics"
       ;;
     # The composition root is mutated: the acceptance suite stands the assembly up, so a mutant
     # that unwires a port has a test to be killed by.
@@ -516,7 +516,7 @@ mutation_go_shard_seconds_per_mutant() {
     go-updates-certificates) echo 1 ;;
     # Both run against in-memory fixtures and never leave the process.
     go-protocol-wire | go-relay-signaling) echo 1 ;;
-    go-observability-harness) echo 1 ;;
+    go-observability) echo 1 ;;
     # Postgres-backed like the API shards: each mutant re-pays a schema migration and full assembly.
     go-composition-root) echo 6 ;;
     *)

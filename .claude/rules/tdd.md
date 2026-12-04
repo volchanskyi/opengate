@@ -15,21 +15,21 @@ Test both scenarios: positive cases and error handling.
   rest of the branch's life.
 - The gate judges only files inside the project, and reads the project's branch
   whatever directory the shell stands in.
+- The harness folders of [`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh) are
+  neither source nor test, so the gate asks no test of them
+  ([`test-value.md`](test-value.md#a-harness-unit-test-covers-complex-harness-code)).
 - Classifier: [`scripts/tdd-check.sh`](../../scripts/tdd-check.sh).
 
 ## Worked examples
 
+Each example ends in the commit order of [`refactor.md`](refactor.md#the-order).
+
 ### New feature
 
 ```
-1. checkout dev, pull --rebase=merges origin dev
-2. Edit  server/internal/api/handlers_test.go     # add failing test
-3. Edit  server/internal/api/handlers.go          # gate now silent
-4. (iterate)
-5. /refactor                                       # records what it begins on and leaves
-6. ./scripts/precommit-gauntlet.sh (background)    # a full pass writes gauntlet.pass
-7. commit, message ending in a Plan: line          # both records checked, in seconds
-8. (post-commit hook pushes to origin dev)
+1. Edit  server/internal/api/handlers_test.go     # add failing test
+2. Edit  server/internal/api/handlers.go          # gate now silent
+3. (iterate)
 ```
 
 ### Bug fix
@@ -37,7 +37,6 @@ Test both scenarios: positive cases and error handling.
 ```
 1. Edit  server/internal/api/handlers_test.go    # add failing regression test
 2. Edit  server/internal/api/handlers.go         # fix; gate silent
-3. /refactor -> ./scripts/precommit-gauntlet.sh -> commit -> (auto-push)
 ```
 
 ### Pure refactor
@@ -50,7 +49,6 @@ behavior the refactor preserves.
 1. Edit  server/internal/relay/relay_test.go     # strengthen assertion
 2. Edit  server/internal/relay/relay.go          # refactor; gate silent
 3. (run tests; confirm green)
-4. /refactor -> ./scripts/precommit-gauntlet.sh -> commit -> (auto-push)
 ```
 
 ### Rust unit tests

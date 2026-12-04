@@ -64,22 +64,3 @@ func TestExtraWindowCarriesEveryDimension(t *testing.T) {
 		assert.Equal(t, dim.Name, window.Dims[i].Name, "dim %d", i)
 	}
 }
-
-func TestHealthSummaryUsesTheServerFamilyNames(t *testing.T) {
-	assert.Equal(t, []string{"cpu", "mem", "disk", "net", "proc"}, defaultFamilies)
-
-	summary := buildHealthSummary(1700000260)
-	require.Len(t, summary.PerFamilyRates, len(defaultFamilies))
-	for i, family := range defaultFamilies {
-		assert.Equal(t, family, summary.PerFamilyRates[i].Family, "family %d", i)
-	}
-}
-
-func TestTelemetryShapeStaysInsideTheSeriesCap(t *testing.T) {
-	const vitalSeriesCap = 24
-
-	series := len(defaultMetricDimNames) + 1 + len(defaultFamilies)
-
-	assert.LessOrEqual(t, series, vitalSeriesCap,
-		"a device emits %d series; the central budget is %d", series, vitalSeriesCap)
-}

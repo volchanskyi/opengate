@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -31,6 +33,66 @@ func newTestAgentServer(t *testing.T) *AgentServer {
 		QuicHost:      "",
 		Logger:        testLogger(),
 	})
+}
+
+func TestServeStopsAndSaysWhyWhenItsPortCloses(t *testing.T) {
+	srv := newTestAgentServer(t)
+	port, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	require.NoError(t, err)
+
+	served := make(chan error, 1)
+	go func() { served <- srv.serve(t.Context(), port) }()
+	require.NotEmpty(t, srv.Addr())
+	require.NoError(t, port.Close())
+
+	select {
+	case err := <-served:
+		require.ErrorIs(t, err, net.ErrClosed)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server and its ready tasks kept serving after their port closed")
+	}
+}
+
+func TestListenAndServeFreesItsPortWhenItStops(t *testing.T) {
+	srv := newTestAgentServer(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	served := make(chan error, 1)
+	go func() { served <- srv.ListenAndServe(ctx, "127.0.0.1:0") }()
+	addr := srv.Addr()
+	require.NotEmpty(t, addr)
+
+	cancel()
+	select {
+	case err := <-served:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server did not stop when its context was cancelled")
+	}
+
+	udpAddr, err := net.ResolveUDPAddr("udp", addr)
+	require.NoError(t, err)
+	again, err := net.ListenUDP("udp", udpAddr)
+	require.NoError(t, err, "the stopped server still holds %s", addr)
+	require.NoError(t, again.Close())
+}
+
+func TestListenAndServeRefusesAnAddressItCannotOpen(t *testing.T) {
+	held, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = held.Close() })
+
+	tests := []struct {
+		name, addr, want string
+	}{
+		{"an address with no port", "127.0.0.1", "resolve addr"},
+		{"a port another socket holds", held.LocalAddr().String(), "listen udp"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := newTestAgentServer(t).ListenAndServe(t.Context(), tt.addr)
+			require.ErrorContains(t, err, tt.want)
+		})
+	}
 }
 
 func TestAgentServer_ConnectedAgentCount_ZeroAtStart(t *testing.T) {

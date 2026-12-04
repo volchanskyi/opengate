@@ -38,8 +38,10 @@ where a second list would be the thing that silently disagreed — a shard left 
 the narrow walk whose file is no longer inside it mutates nothing and reports a
 smaller number.
 
-Today exactly one shard takes the module root: `go-observability-harness`, which
-owns `tests/loadtest` and `tests/netfault`.
+No shard takes the module root today. The harness folders of
+[`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh) hold test code, so no shard
+owns them and every walk excludes them
+([ADR-098](ADR-098-test-value.md)).
 
 **The exclude regexes are stated in the walk's own coordinates, and anchored.**
 gremlins matches them against the path it walked, so a shard walking `internal/`

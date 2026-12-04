@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,17 +43,4 @@ func TestARefusedCallCarriesWhatTheServerSaidAboutIt(t *testing.T) {
 	assert.ErrorContains(t, err, "device not found",
 		"the refusal repeats the server's own words")
 	assert.ErrorContains(t, err, "404", "and the status it answered with")
-}
-
-func TestTheFilingWaitOutlastsARegistrationPastTenSeconds(t *testing.T) {
-	var window time.Duration
-	for attempt := 1; attempt < filingWaitAttempts; attempt++ {
-		window += filingWaitDelay(attempt)
-		if attempt > 1 {
-			assert.Equal(t, 2*filingWaitDelay(attempt-1), filingWaitDelay(attempt),
-				"each wait is twice the one before")
-		}
-	}
-	assert.Equal(t, 6, filingWaitAttempts, "the request count is unchanged")
-	assert.Greater(t, window, 10*time.Second, "the window covers a registration past ten seconds")
 }

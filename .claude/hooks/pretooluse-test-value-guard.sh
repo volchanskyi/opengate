@@ -23,7 +23,7 @@ case "$path" in
   *) exit 0 ;;
 esac
 
-ROOT="${TEST_VALUE_ROOT:-$PROJECT_ROOT}"
+ROOT="$PROJECT_ROOT"
 CHECK="$PROJECT_ROOT/scripts/test-value-check.sh"
 [ -x "$CHECK" ] || exit 0
 

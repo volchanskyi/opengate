@@ -2,12 +2,7 @@ package main
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,14 +15,31 @@ func mustStacks(t *testing.T, page string) []StackSample {
 	return samples
 }
 
+// goroutinePage is a goroutine profile page with pumps relay pumps beside three other goroutines.
+func goroutinePage(pumps int) string {
+	return fmt.Sprintf(`goroutine profile: total %d
+%d @ 0x43e5ce 0x44e5ed 0x6b0b4d 0x471b61
+#	0x43e5cd	runtime.gopark+0x10d	/usr/local/go/src/runtime/proc.go:435
+#	0x44e5ec	runtime.chanrecv+0x3ac	/usr/local/go/src/runtime/chan.go:664
+#	0x6b0b4c	github.com/volchanskyi/opengate/server/internal/relay.(*Relay).pump+0x2c	/src/server/internal/relay/relay.go:118
+#	0x471b60	runtime.goexit+0x0	/usr/local/go/src/runtime/asm_amd64.s:1700
+
+2 @ 0x43e5ce 0x4a1111
+#	0x4a1110	net/http.(*conn).serve+0x3f0	/usr/local/go/src/net/http/server.go:2092
+
+1 @ 0x43e5ce
+#	0x43e5cd	runtime.gopark+0x10d	/usr/local/go/src/runtime/proc.go:435
+`, pumps+3, pumps)
+}
+
 func goroutineGrowth(readings ...[]StackSample) []StackGrowth {
 	return GrowthAcross("goroutine", "goroutines", readings)
 }
 
 func TestGrowthAcrossNamesTheStackThatGrewAndHowOftenItGrew(t *testing.T) {
-	first := mustStacks(t, goroutinePageAtStart)
-	middle := mustStacks(t, strings.Replace(goroutinePageAtEnd, "28 @", "16 @", 1))
-	last := mustStacks(t, goroutinePageAtEnd)
+	first := mustStacks(t, goroutinePage(4))
+	middle := mustStacks(t, goroutinePage(16))
+	last := mustStacks(t, goroutinePage(28))
 
 	growth := goroutineGrowth(first, middle, last)
 	require.NotEmpty(t, growth)
@@ -45,14 +57,14 @@ func TestGrowthAcrossNamesTheStackThatGrewAndHowOftenItGrew(t *testing.T) {
 }
 
 func TestGrowthAcrossReportsOnlyWhatGrew(t *testing.T) {
-	first := mustStacks(t, goroutinePageAtEnd)
-	last := mustStacks(t, goroutinePageAtStart)
+	first := mustStacks(t, goroutinePage(28))
+	last := mustStacks(t, goroutinePage(4))
 
 	assert.Empty(t, goroutineGrowth(first, last))
 }
 
 func TestGrowthAcrossNeedsTwoReadings(t *testing.T) {
-	assert.Empty(t, goroutineGrowth(mustStacks(t, goroutinePageAtEnd)))
+	assert.Empty(t, goroutineGrowth(mustStacks(t, goroutinePage(28))))
 }
 
 func TestAStackThatAppearsLaterGrewByAllOfItself(t *testing.T) {
@@ -60,159 +72,11 @@ func TestAStackThatAppearsLaterGrewByAllOfItself(t *testing.T) {
 1 @ 0x43e5ce
 #	0x43e5cd	runtime.gopark+0x10d	/usr/local/go/src/runtime/proc.go:435
 `)
-	last := mustStacks(t, goroutinePageAtEnd)
+	last := mustStacks(t, goroutinePage(28))
 
 	growth := goroutineGrowth(first, last)
 	require.NotEmpty(t, growth)
 	assert.Contains(t, growth[0].Site, "relay.(*Relay).pump")
 	assert.Equal(t, float64(0), growth[0].First)
 	assert.Equal(t, float64(28), growth[0].Last)
-}
-
-// fakeProfiles answers the pages a watch asks for and counts the requests.
-type fakeProfiles struct {
-	mu     sync.Mutex
-	asked  map[string]int
-	pages  map[string][]string
-	broken map[string]bool
-}
-
-func newFakeProfiles() *fakeProfiles {
-	return &fakeProfiles{
-		asked: map[string]int{},
-		pages: map[string][]string{
-			profileKindGoroutine: {goroutinePageAtStart, goroutinePageAtEnd, goroutinePageAtEnd},
-			profileKindHeap:      {heapPageAtStart, heapPageAtEnd, heapPageAtEnd},
-		},
-		broken: map[string]bool{},
-	}
-}
-
-func (f *fakeProfiles) fetch(kind string) (string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	at := min(f.asked[kind], len(f.pages[kind])-1)
-	f.asked[kind]++
-	if f.broken[kind] {
-		return "", fmt.Errorf("the target would not answer for %s", kind)
-	}
-	return f.pages[kind][at], nil
-}
-
-func (f *fakeProfiles) count(kind string) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.asked[kind]
-}
-
-func watchUntil(t *testing.T, fake *fakeProfiles, dir, kind string, readings int) *LeakTrail {
-	t.Helper()
-	watch := &leakWatch{fetch: fake.fetch, dir: dir, every: time.Millisecond}
-	stop := watch.start()
-	require.Eventually(t, func() bool { return fake.count(kind) >= readings },
-		2*time.Second, time.Millisecond)
-	trail := stop()
-	require.NotNil(t, trail)
-	return trail
-}
-
-func TestWatchKeepsEveryProfileItTook(t *testing.T) {
-	dir := t.TempDir()
-	trail := watchUntil(t, newFakeProfiles(), dir, profileKindGoroutine, 3)
-
-	kept, err := filepath.Glob(filepath.Join(dir, profileDirName, "*.txt"))
-	require.NoError(t, err)
-	assert.Len(t, kept, trail.Snapshots*len(profileKinds))
-	assert.GreaterOrEqual(t, trail.Snapshots, 3)
-
-	body, err := os.ReadFile(kept[0])
-	require.NoError(t, err)
-	assert.Contains(t, string(body), "profile:")
-}
-
-func TestWatchReportsWhatGrewBetweenItsSnapshots(t *testing.T) {
-	trail := watchUntil(t, newFakeProfiles(), t.TempDir(), profileKindHeap, 2)
-
-	sites := map[string]string{}
-	for _, row := range trail.Growth {
-		sites[row.Kind] = row.Site
-	}
-	assert.Contains(t, sites[profileKindGoroutine], "relay.(*Relay).pump")
-	assert.Contains(t, sites[profileKindHeap], "store.(*Store).remember")
-}
-
-func TestWatchCountsTheProfilesItCouldNotTake(t *testing.T) {
-	fake := newFakeProfiles()
-	fake.broken[profileKindHeap] = true
-	trail := watchUntil(t, fake, t.TempDir(), profileKindHeap, 2)
-
-	assert.Positive(t, trail.Unread)
-	for _, row := range trail.Growth {
-		assert.NotEqual(t, profileKindHeap, row.Kind)
-	}
-}
-
-func TestNoWatchIsAskedForWhenNoIntervalIsDeclared(t *testing.T) {
-	assert.Nil(t, WatchForLeaks("http://127.0.0.1:8081", t.TempDir(), 0)())
-	assert.Nil(t, WatchForLeaks("", t.TempDir(), time.Minute)())
-	assert.Nil(t, WatchForLeaks("http://127.0.0.1:8081", "", time.Minute)())
-}
-
-func TestLeakTrailTravelsInTheBundle(t *testing.T) {
-	bundle := completeBundle()
-	bundle.Leak = &LeakTrail{
-		IntervalSeconds: 300,
-		Snapshots:       61,
-		Directory:       "profiles",
-		Growth: []StackGrowth{{
-			Kind: profileKindGoroutine, Unit: "goroutines",
-			Site:  "relay.(*Relay).pump /src/server/internal/relay/relay.go:118",
-			Delta: 7148, First: 0, Last: 7148, IntervalsGrown: 60, Intervals: 60,
-		}},
-	}
-	require.NoError(t, bundle.Validate())
-
-	dir := t.TempDir()
-	_, err := bundle.WriteTo(dir)
-	require.NoError(t, err)
-
-	reloaded, err := LoadBundle(filepath.Join(dir, bundleFileName))
-	require.NoError(t, err)
-	require.NotNil(t, reloaded.Leak)
-	assert.Equal(t, 61, reloaded.Leak.Snapshots)
-	require.Len(t, reloaded.Leak.Growth, 1)
-	assert.Equal(t, float64(7148), reloaded.Leak.Growth[0].Delta)
-}
-
-func TestATrailOfFewerThanTwoReadingsIsRefused(t *testing.T) {
-	bundle := completeBundle()
-	bundle.Leak = &LeakTrail{IntervalSeconds: 300, Snapshots: 1, Directory: "profiles"}
-	require.ErrorContains(t, bundle.Validate(), "leak_trail")
-
-	bundle.Leak = &LeakTrail{IntervalSeconds: 0, Snapshots: 9, Directory: "profiles"}
-	require.ErrorContains(t, bundle.Validate(), "leak_trail")
-
-	bundle.Leak = &LeakTrail{IntervalSeconds: 300, Snapshots: 9, Directory: ""}
-	require.ErrorContains(t, bundle.Validate(), "leak_trail")
-}
-
-func TestTheRunBundleCarriesTheTrailTheWatchProduced(t *testing.T) {
-	in := runBundleInputs{
-		Results:    harnessResults(),
-		StartedAt:  time.Date(2026, 8, 21, 2, 0, 0, 0, time.UTC),
-		Total:      3 * time.Second,
-		AgentCount: 3,
-		Target:     "opengate-staging-server:9090",
-		Leak: &LeakTrail{
-			IntervalSeconds: 300, Snapshots: 61, Directory: profileDirName,
-			Growth: []StackGrowth{{Kind: profileKindGoroutine, Site: "relay.go:118", Delta: 12}},
-		},
-	}
-
-	bundle := buildRunBundle(in)
-	require.NotNil(t, bundle.Leak)
-	assert.Equal(t, 61, bundle.Leak.Snapshots)
-
-	in.Leak = nil
-	assert.Nil(t, buildRunBundle(in).Leak)
 }

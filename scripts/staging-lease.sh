@@ -10,7 +10,6 @@
 #   STAGING_LEASE_POLL_SECONDS    gap between attempts
 #   STAGING_LEASE_RENEW_SECONDS   gap between renewals while the claim is held
 #   STAGING_LEASE_STATE_DIR       where the renewer's pid and its account of itself are kept
-#   STAGING_LEASE_KUBECTL         the kubectl to run; the tests pass a stand-in
 #   STAGING_LEASE_QUIET           `later` leaves the quiet period to `quiet-open`; default opens it
 #
 # Usage:
@@ -28,7 +27,6 @@ POLL_SECONDS="${STAGING_LEASE_POLL_SECONDS:-10}"
 RENEW_SECONDS="${STAGING_LEASE_RENEW_SECONDS:-$((TTL_SECONDS / 3))}"
 [ "$RENEW_SECONDS" -lt 5 ] && RENEW_SECONDS=5
 STATE_DIR="${STAGING_LEASE_STATE_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
-KUBECTL="${STAGING_LEASE_KUBECTL:-kubectl}"
 
 : "${NAMESPACE:?NAMESPACE is required}"
 
@@ -50,7 +48,7 @@ read_lease() {
   local out err err_file status=0
   err_file="$(mktemp)"
   # The assignment is the condition, so a non-zero kubectl does not end the script under set -e.
-  out="$($KUBECTL -n "$NAMESPACE" get lease "$LEASE_NAME" -o json 2>"$err_file")" || status=$?
+  out="$(kubectl -n "$NAMESPACE" get lease "$LEASE_NAME" -o json 2>"$err_file")" || status=$?
   err="$(cat "$err_file")"
   rm -f "$err_file"
 
@@ -94,7 +92,7 @@ lease_is_expired() {
 # so the renewer can keep the account for the release.
 quiet() {
   local verb="$1" holder="$2" out
-  if out="$(ALERT_QUIET_SECONDS="$TTL_SECONDS" ALERT_QUIET_KUBECTL="$KUBECTL" \
+  if out="$(ALERT_QUIET_SECONDS="$TTL_SECONDS" \
     "$QUIET_PERIOD" "$verb" "$holder" 2>&1)"; then
     printf '%s\n' "$out"
     return 0
@@ -157,7 +155,7 @@ acquire() {
 
     if [ -z "$json" ]; then
       # `create` is refused when another holder got there first, which closes the read-write window.
-      if out="$(lease_manifest "$holder" "$(now_micro)" | $KUBECTL create -f - 2>&1)"; then
+      if out="$(lease_manifest "$holder" "$(now_micro)" | kubectl create -f - 2>&1)"; then
         echo "staging-lease: held by $holder"
         claimed "$holder"
         return 0
@@ -180,7 +178,7 @@ acquire() {
         resource_version="$(printf '%s' "$json" | jq -r '.metadata.resourceVersion // empty')"
         # The version read makes this a compare-and-set: a waiter that took the lease first wins.
         if out="$(lease_manifest "$holder" "$(now_micro)" "$resource_version" \
-          | $KUBECTL replace -f - 2>&1)"; then
+          | kubectl replace -f - 2>&1)"; then
           echo "staging-lease: took over an expired claim from ${current:-nobody}, held by $holder"
           claimed "$holder"
           return 0
@@ -224,7 +222,7 @@ renew() {
   [ -n "$acquired" ] || acquired="$(now_micro)"
 
   if out="$(lease_manifest "$holder" "$(now_micro)" "$resource_version" "$acquired" \
-    | $KUBECTL replace -f - 2>&1)"; then
+    | kubectl replace -f - 2>&1)"; then
     return 0
   fi
   echo "::error::staging-lease: renewing ${LEASE_NAME} in ${NAMESPACE} for $holder was refused: $out" >&2
@@ -314,7 +312,7 @@ release() {
     return
   fi
 
-  $KUBECTL -n "$NAMESPACE" delete lease "$LEASE_NAME" --ignore-not-found >/dev/null
+  kubectl -n "$NAMESPACE" delete lease "$LEASE_NAME" --ignore-not-found >/dev/null
   echo "staging-lease: released by $holder"
   report_any_loss "$lost"
 }

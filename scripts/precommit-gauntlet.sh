@@ -272,7 +272,7 @@ banner "Codegen sync"
 run_check "verify-codegen" -- bash -c "PATH=\"\$HOME/go/bin:\$PATH\" make verify-codegen"
 
 banner "Tests"
-# The shell tests run through the runner CI calls, which fails a test that writes to its step files.
+# The shell tests run through the runner CI calls, which fails a test that changes the repository.
 run_check "shell tests" -- scripts/shell-quality.sh test
 run_check "go unit + coverage" -- bash -c '
   cd server && go test -race -count=1 -timeout 5m -coverprofile=coverage.out -covermode=atomic ./internal/...
@@ -285,7 +285,7 @@ banner "Coverage thresholds"
 # shellcheck disable=SC2016 # $pct is set and consumed inside the inner shell; outer expansion is not desired.
 run_check "go coverage ≥80%" -- bash -c '
   cd server
-  grep -v -E "/testutil/|api/openapi_gen\.go" coverage.out > coverage-prod.out
+  grep -v -E "/testutil/|/testpg/|/testvm/|/testreaper/|/faulttest/|api/openapi_gen\.go" coverage.out > coverage-prod.out
   pct="$(go tool cover -func=coverage-prod.out | awk "/^total:/ {gsub(\"%\", \"\", \$NF); print \$NF}")"
   awk -v p="$pct" "BEGIN { exit !(p+0 >= 80.0) }"
 '
@@ -326,6 +326,11 @@ fi
 # The TDG gate runs before the slow phase because it is fast and fails often.
 banner "PMAT TDG gate"
 run_check "pmat tdg ≥ B+ (changed code)" -- bash scripts/pmat-precommit.sh
+# PMAT's path counts decide which harness code is complex enough to hold a unit test.
+# shellcheck source=lib/harness-dirs.sh
+. scripts/lib/harness-dirs.sh
+run_check "harness tests call harness code of 6+ paths" -- \
+  python3 scripts/harness-test-check.py sweep "${HARNESS_GO_DIRS[@]}"
 
 # The slow end-to-end and SonarCloud phase runs only when every earlier check passed.
 if [ "$FAIL_COUNT" -gt 0 ]; then

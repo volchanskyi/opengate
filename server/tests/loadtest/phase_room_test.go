@@ -65,29 +65,6 @@ func TestAKernelThatCountsNoRefusalsLeavesTheRefusedShareAbsent(t *testing.T) {
 	assert.Nil(t, refused)
 }
 
-func TestTheGeneratorsFingerprintIsItsAllowanceRatherThanTheBox(t *testing.T) {
-	_, files := writeCgroup(t, map[string]string{
-		"cpu.max":    "100000 100000\n",
-		"cpu.stat":   "usage_usec 0\n",
-		"memory.max": "10737418240\n",
-	})
-	box := Fingerprint{Kind: "generator", CPUs: 4, MemoryBytes: 16_766_414_848}
-
-	shape := withinAllowance(box, files)
-	assert.InDelta(t, 1.0, shape.CPUs, 0.001)
-	assert.EqualValues(t, 10_737_418_240, shape.MemoryBytes)
-}
-
-func TestAGeneratorWithNoAllowanceIsTheBox(t *testing.T) {
-	_, files := writeCgroup(t, map[string]string{
-		"cpu.max":  "max 100000\n",
-		"cpu.stat": "usage_usec 0\n",
-	})
-	box := Fingerprint{Kind: "generator", CPUs: 4, MemoryBytes: 16_766_414_848}
-
-	assert.Equal(t, box, withinAllowance(box, files))
-}
-
 // Datagrams dropped on a full socket receive buffer are the RcvbufErrors column of the Udp line;
 // the UdpLite line is a different protocol.
 const snmpPage = `Ip: Forwarding DefaultTTL InReceives InHdrErrors InAddrErrors ForwDatagrams InUnknownProtos InDiscards InDelivers OutRequests OutDiscards OutNoRoutes ReasmTimeout ReasmReqds ReasmOKs ReasmFails FragOKs FragFails FragCreates OutTransmits

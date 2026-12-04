@@ -342,8 +342,7 @@ months later in an issue nobody can act on.
 
 Every session begins by reviewing the timed runs nobody has written up, and the timed workflows
 whose run never came, before any file changes
-([`nightly-review.md`](../../.claude/rules/nightly-review.md),
-[ADR-123](../adr/ADR-123-alert-delivery.md)). The table is what that review checks a run
+([`nightly-review.md`](../../.claude/rules/nightly-review.md)). The table is what that review checks a run
 against. Each workflow's `cron:` is its schedule; GitHub starts a timed run hours late under load
 and drops some without a failure. Every row also sends its night to Telegram from an `alert` job,
 and the run's summary page holds the readings in plain words.

@@ -5,10 +5,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
+	"math"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -110,6 +109,22 @@ func (p *Profile) TotalDuration() time.Duration {
 	return total
 }
 
+// ScaleToPeak sets every phase's connected level in proportion, so the highest equals peak.
+func (p *Profile) ScaleToPeak(peak int) error {
+	highest := 0
+	for _, phase := range p.Phases {
+		highest = max(highest, phase.ConnectedAgents)
+	}
+	if peak < 1 || highest == 0 {
+		return fmt.Errorf("profile %s cannot be scaled to a peak of %d from its own %d", p.Name, peak, highest)
+	}
+	for i := range p.Phases {
+		p.Phases[i].ConnectedAgents = int(math.Round(
+			float64(p.Phases[i].ConnectedAgents) * float64(peak) / float64(highest)))
+	}
+	return nil
+}
+
 // ParseProfile reads and validates one profile document.
 func ParseProfile(data []byte) (*Profile, error) {
 	var p Profile
@@ -122,38 +137,6 @@ func ParseProfile(data []byte) (*Profile, error) {
 	sum := sha256.Sum256(data)
 	p.Digest = hex.EncodeToString(sum[:])[:12]
 	return &p, nil
-}
-
-// LoadProfile reads one profile from disk.
-func LoadProfile(path string) (*Profile, error) {
-	data, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		return nil, fmt.Errorf("read profile %s: %w", path, err)
-	}
-	p, err := ParseProfile(data)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
-	}
-	return p, nil
-}
-
-// LoadProfileDir reads every profile in a directory, in name order.
-func LoadProfileDir(dir string) ([]*Profile, error) {
-	matches, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
-	if err != nil {
-		return nil, fmt.Errorf("scan %s: %w", dir, err)
-	}
-	sort.Strings(matches)
-
-	profiles := make([]*Profile, 0, len(matches))
-	for _, path := range matches {
-		p, err := LoadProfile(path)
-		if err != nil {
-			return nil, err
-		}
-		profiles = append(profiles, p)
-	}
-	return profiles, nil
 }
 
 // profileDir is the committed profile directory, resolved from this file's own

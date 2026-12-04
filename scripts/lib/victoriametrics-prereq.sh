@@ -18,8 +18,7 @@ vm_ensure_up() {
   local host="${1:-${VICTORIAMETRICS_TEST_HOST:-127.0.0.1}}"
   local port="${2:-${VICTORIAMETRICS_TEST_PORT:-8428}}"
   local timeout="${3:-30}"
-  # VM_PREREQ_START_CMD overrides the start command so tests can prove the failure path sans Docker.
-  local start_cmd="${VM_PREREQ_START_CMD:-make victoriametrics-test-up}"
+  local start_cmd="make victoriametrics-test-up"
 
   if vm_probe "$host" "$port"; then
     return 0

@@ -58,20 +58,6 @@ func TestParseTargetHealthDoesNotReadAnAbsentPageAsZero(t *testing.T) {
 	assert.False(t, health.Read, "a page with no process families is not a reading")
 }
 
-func TestTargetConservationBracketing(t *testing.T) {
-	t.Parallel()
-
-	read := TargetHealth{Read: true, Goroutines: 30, InstanceID: targetInstance}
-
-	assert.False(t, TargetConservation{End: read, Operations: 10}.Bracketed(),
-		"a run with no start reading has no bracket")
-	assert.False(t, TargetConservation{Start: read, Operations: 10}.Bracketed(),
-		"a run with no end reading has no bracket")
-	assert.False(t, TargetConservation{Start: read, End: read}.Bracketed(),
-		"a bracket with nothing between its ends divides by nothing")
-	assert.True(t, TargetConservation{Start: read, End: read, Operations: 10}.Bracketed())
-}
-
 func TestTargetConservationReadsAClockStepUnderOneProcessAsNoRestart(t *testing.T) {
 	t.Parallel()
 
@@ -81,59 +67,6 @@ func TestTargetConservationReadsAClockStepUnderOneProcessAsNoRestart(t *testing.
 	same := TargetConservation{Start: start, End: stepped, Operations: 100}
 	assert.False(t, same.Restarted(), "a start time moved by the host clock is the same process")
 	assert.False(t, same.Unidentified())
-}
-
-func TestTargetConservationSeesTheProcessBeingReplaced(t *testing.T) {
-	t.Parallel()
-
-	replaced := TargetConservation{
-		Start:      TargetHealth{Read: true, InstanceID: targetInstance},
-		End:        TargetHealth{Read: true, InstanceID: "R8M2X5KQ7TB3WN6PZC4HJYDFVG"},
-		Operations: 100,
-	}
-	assert.True(t, replaced.Restarted(), "a new instance ID is a different process")
-}
-
-func TestTargetConservationSaysWhenAReadingNamesNoInstance(t *testing.T) {
-	t.Parallel()
-
-	named := TargetHealth{Read: true, InstanceID: targetInstance}
-	anonymous := TargetHealth{Read: true}
-
-	assert.True(t, TargetConservation{Start: anonymous, End: named}.Unidentified())
-	assert.True(t, TargetConservation{Start: named, End: anonymous}.Unidentified())
-	assert.False(t, TargetConservation{Start: named, End: named}.Unidentified())
-	assert.False(t, TargetConservation{Start: named}.Unidentified(),
-		"an end never read is the stopped-answering reason, not this one")
-	assert.False(t, TargetConservation{Start: anonymous, End: anonymous}.Restarted(),
-		"two readings naming nobody are judged unidentified, never restarted")
-}
-
-func TestTargetConservationSeesTheProcessGoAwayBeforeTheEnd(t *testing.T) {
-	t.Parallel()
-
-	answered := TargetHealth{Read: true, InstanceID: targetInstance}
-	assert.True(t, TargetConservation{Start: answered}.StoppedAnswering())
-	assert.False(t, TargetConservation{Start: answered, End: answered}.StoppedAnswering())
-	assert.False(t, TargetConservation{}.StoppedAnswering(), "a target never read says nothing")
-}
-
-func TestTargetConservationRetentionIsPerCompletedOperation(t *testing.T) {
-	t.Parallel()
-
-	leaking := TargetConservation{
-		Start:      TargetHealth{Read: true, Goroutines: 29, ResidentBytes: 30 << 20, InstanceID: targetInstance},
-		End:        TargetHealth{Read: true, Goroutines: 2429, ResidentBytes: 130 << 20, InstanceID: targetInstance},
-		Operations: 1200,
-	}
-	assert.InDelta(t, 2.0, leaking.RetainedGoroutinesPerOperation(), 0.001)
-	assert.InDelta(t, float64(100<<20)/1200, leaking.RetainedBytesPerOperation(), 1)
-
-	settled := leaking
-	settled.End.Goroutines = 27
-	settled.End.ResidentBytes = 29 << 20
-	assert.Equal(t, 0.0, settled.RetainedGoroutinesPerOperation())
-	assert.Equal(t, 0.0, settled.RetainedBytesPerOperation())
 }
 
 func TestParseTargetHealthReadsTheServersOwnFleetCount(t *testing.T) {

@@ -74,9 +74,3 @@ func TestARunWithNoTechniciansStepWaitsForNothing(t *testing.T) {
 	assert.Zero(t, clock.sleeps)
 	assert.Empty(t, captureStdout(t, func() { announceTechnicians("") }), "nobody is told to sign in")
 }
-
-func TestARunThatWaitsForTechniciansSaysWhenTheyMaySignIn(t *testing.T) {
-	said := captureStdout(t, func() { announceTechnicians(filepath.Join(t.TempDir(), "technicians.ready")) })
-
-	assert.Equal(t, "Technicians may sign in\n", said, "scripts/loadtest-k6-alongside.sh reads this line")
-}

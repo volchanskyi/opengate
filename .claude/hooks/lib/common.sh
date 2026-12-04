@@ -151,7 +151,7 @@ belongs_to_other_project() {
   ! grep -qE "$REPO_SWITCH_RE" <<<"$1" && ! holds_project_history
 }
 
-# The timed runs the last fetch found and nobody has written up; an empty file is a finished review.
+# The runs and findings the last fetch listed and nobody wrote up; empty is a finished review.
 NIGHTLY_DUE="$PROJECT_ROOT/.claude/.markers/nightly.due"
 
 nightly_review_done() {
@@ -161,11 +161,11 @@ nightly_review_done() {
 # Prints what holds the project's files: the runs due, or why there is no list to read.
 nightly_hold_reason() {
   if [ ! -f "$NIGHTLY_DUE" ]; then
-    printf 'No list of timed runs to review exists yet: run scripts/nightly-review.sh fetch.'
+    printf 'No list of runs to review exists yet: run scripts/nightly-review.sh fetch.'
   elif grep -qx 'unreachable' "$NIGHTLY_DUE"; then
-    printf 'GitHub could not be reached for the timed runs: run scripts/nightly-review.sh fetch again.'
+    printf 'The last fetch of the runs to review failed or was cut short: run scripts/nightly-review.sh fetch again.'
   else
-    printf 'Timed runs with no written outcome:\n%s\nRun /nightly-review; scripts/nightly-review.sh fetch refreshes the list.' \
+    printf 'Runs and findings with no written outcome:\n%s\nRun /nightly-review; scripts/nightly-review.sh fetch refreshes the list.' \
       "$(cat "$NIGHTLY_DUE")"
   fi
 }

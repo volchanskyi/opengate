@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Enforces .claude/rules/docs-live-state.md over docs/** minus the decision records.
+# Enforces .claude/rules/docs-live-state.md over docs/** minus the decision records, and over the
+# rule and skill files.
 
 set -euo pipefail
 
@@ -23,10 +24,17 @@ fail() {
 
 BANNED='is deprecated|was deprecated|has been removed|(was|were) removed|previously|formerly|legacy|historically|kept for rollback|dormant'
 
+# The two rules that spell out the refused phrases quote them as their subject.
+QUOTING_RULES=(
+  "$REPO_ROOT/.claude/rules/docs-live-state.md"
+  "$REPO_ROOT/.claude/rules/code-comments.md"
+)
+
 in_scope_docs() {
-  find "$REPO_ROOT/docs" -type f -name '*.md' \
-    -not -path "$REPO_ROOT/docs/adr/*" \
-    | sort
+  {
+    find "$REPO_ROOT/docs" -type f -name '*.md' -not -path "$REPO_ROOT/docs/adr/*"
+    find "$REPO_ROOT/.claude/rules" "$REPO_ROOT/.claude/skills" -type f -name '*.md'
+  } | grep -vxF -f <(printf '%s\n' "${QUOTING_RULES[@]}") | sort
 }
 
 # Each paragraph becomes one line prefixed by its start line, so a phrase split by a wrap matches.

@@ -9,10 +9,12 @@ import (
 )
 
 type fixtureRequest struct {
-	baseURL   string
-	account   string
-	password  string
-	size      string
+	baseURL  string
+	account  string
+	password string
+	// split, when set, plans a fleet of `devices` divided that way in place of the profile's own.
+	split     string
+	devices   int
 	seed      uint64
 	profile   *Profile
 	bootstrap bool
@@ -35,11 +37,7 @@ func buildFixtureIfAsked(request fixtureRequest) builtFleet {
 		return builtFleet{}
 	}
 
-	size := FixtureSize(request.size)
-	if size == "" && request.profile != nil {
-		size = request.profile.Fixture
-	}
-	plan, err := PlanFixture(size, request.seed)
+	plan, err := planRequested(request)
 	if err != nil {
 		log.Fatalf("fixture: %v", err)
 	}
@@ -56,6 +54,18 @@ func buildFixtureIfAsked(request fixtureRequest) builtFleet {
 	fmt.Printf("Fixture built: %d customers, %d sites, %d accounts, %d machines to enrol\n",
 		len(built.Customers), built.Sites, len(built.Users), built.PlannedDevices)
 	return builtFleet{fixture: &built, client: client, token: built.EnrollmentToken}
+}
+
+// planRequested plans the fleet the request names: its split over its devices, else the profile's.
+func planRequested(request fixtureRequest) (FixturePlan, error) {
+	if request.split != "" {
+		return PlanFixtureFor(request.devices, FixtureSplit(request.split), request.seed)
+	}
+	var size FixtureSize
+	if request.profile != nil {
+		size = request.profile.Fixture
+	}
+	return PlanFixture(size, request.seed)
 }
 
 // filerFor builds the estate's filer, or nil when there is no fleet to file.

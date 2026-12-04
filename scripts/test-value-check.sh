@@ -7,7 +7,7 @@
 #   test-value-check.sh sweep
 #
 # Environment:
-#   TEST_VALUE_ROOT  repository root, default the checkout; the tests point it at a fixture tree
+#   TEST_VALUE_ROOT  repository root, default the checkout; the write hook passes its project
 #
 # Exit codes:
 #   0  clean

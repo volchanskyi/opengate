@@ -330,8 +330,7 @@ and measured end-to-end: `internal/api` came out at **33.29 s** cloned versus
 **32.84 s** on the existing schema path, i.e. no improvement. Store creation is
 not the critical path under test parallelism, and `CREATE DATABASE` serializes on
 the shared template, which cancels the per-operation win. The implementation was
-therefore dropped rather than landed; the isolation contract it exercised is kept
-in [`testutil_test.go`](../server/internal/testutil/testutil_test.go).
+therefore dropped rather than landed.
 
 **Pay-down trigger:** store creation becomes the measured bottleneck — e.g. if
 `maxLiveStores` is raised, or a package's runtime is shown to be dominated by

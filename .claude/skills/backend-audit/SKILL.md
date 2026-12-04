@@ -570,7 +570,7 @@ Check if the server sets these headers (either directly or via reverse proxy):
 | `X-Frame-Options` | `DENY` | Prevent clickjacking |
 | `Content-Security-Policy` | `default-src 'self'` (minimum) | Prevent XSS |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Privacy |
-| `X-XSS-Protection` | `0` (CSP supersedes, disable legacy) | Legacy XSS filter |
+| `X-XSS-Protection` | `0` (CSP supersedes the browser's filter) | Turns off the browser's own XSS filter |
 | `Cache-Control` | `no-store` on auth endpoints | Prevent caching of sensitive data |
 
 If headers are set by the reverse proxy (Caddy), verify the Caddyfile. If the app is ever run without a proxy, add a middleware.

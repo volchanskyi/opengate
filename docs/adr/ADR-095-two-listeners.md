@@ -41,7 +41,6 @@ something.
 
 ## Consequences
 
-The stub-driven test in
-[`smoke-test-edge.test.sh`](../../scripts/tests/smoke-test-edge.test.sh) drives
-the script against an edge that keeps the boundary, one that breaks it, and one
-that is not there, and requires a different verdict from each.
+[`smoke-test.sh`](../../deploy/scripts/smoke-test.sh) gives a different verdict
+for an edge that keeps the boundary, one that breaks it, and one that is not
+there.

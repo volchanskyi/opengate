@@ -582,10 +582,7 @@ and each push writes one `ci_run_info` naming the workflow, commit and run. The
 gates read back through the nightly reader in
 [`scripts/lib/vm-query.sh`](../../scripts/lib/vm-query.sh)
 ([ADR-038](../adr/ADR-038-ci-trend-store.md)). Family names,
-units, and extra labels live in the adjacent `*-vm-push.sh` wrappers and are
-pinned by [`ci-trend-vm-push.test.sh`](../../scripts/tests/ci-trend-vm-push.test.sh),
-[`benchmark-vm-push.test.sh`](../../scripts/tests/benchmark-vm-push.test.sh), and
-[`loadtest-vm-push.test.sh`](../../scripts/tests/loadtest-vm-push.test.sh). New
+units, and extra labels live in the adjacent `*-vm-push.sh` wrappers. New
 families follow those sources instead of copying a convention into prose.
 
 Telegram credentials are held in the monitoring Secret described by
@@ -606,45 +603,19 @@ Validation sources:
   charts.
 - [`deploy/helm/monitoring/templates/NOTES.txt`](../../deploy/helm/monitoring/templates/NOTES.txt)
   lists required out-of-band Secrets and ConfigMaps.
-- [`scripts/tests/vm-transport.test.sh`](../../scripts/tests/vm-transport.test.sh)
-  verifies the shared kubectl VictoriaMetrics push transport without reaching the
-  live cluster.
-- [`scripts/tests/pmat-vm-query.test.sh`](../../scripts/tests/pmat-vm-query.test.sh)
-  verifies newest-sample selection and fail-soft PMAT baseline reads.
 - [`scripts/tests/ci-trend-retirement.test.sh`](../../scripts/tests/ci-trend-retirement.test.sh)
   keeps the CI trend transport VictoriaMetrics-only and pins Loki's runtime log
   deployment.
-- [`scripts/tests/benchmark-summarize.test.sh`](../../scripts/tests/benchmark-summarize.test.sh)
-  verifies benchmark parsing, baseline generation, deterministic allocation
-  regression detection, and `ns/op` advisory-only behavior.
-- [`scripts/tests/ci-trend-vm-push.test.sh`](../../scripts/tests/ci-trend-vm-push.test.sh)
-  verifies mutation scores, mutation completion status, PMAT, and terraform-drift
-  rows map to Prometheus text before reaching the shared VM transport.
 - [`scripts/tests/loadtest-summarize.test.sh`](../../scripts/tests/loadtest-summarize.test.sh)
-  verifies k6 summary-export and QUIC harness output parsing for load-test
-  trend rows, including partial failed-run capture.
+  holds every scenario the load test runs to a workload the trend files it under.
 - [`scripts/tests/loadtest-k6-run.test.sh`](../../scripts/tests/loadtest-k6-run.test.sh)
-  verifies that a k6 scenario which aborts contributes no trend row while a
-  failed threshold still does, and that the workflow runs every scenario
-  through the runner.
+  holds the workflow to running every k6 scenario through the runner, together.
 - [`scripts/tests/loadtest-k6-incluster.test.sh`](../../scripts/tests/loadtest-k6-incluster.test.sh)
-  verifies that k6 runs inside the staging cluster with its arguments intact,
-  that its summary export reaches the runner on every exit status, and that the
-  workflow keeps addressing the server over the cluster network.
-- [`scripts/tests/loadtest-regression-check.test.sh`](../../scripts/tests/loadtest-regression-check.test.sh)
-  verifies per-series comparison with the median of recent nights, nights on the
-  same commit counting, error rate judged against the window, the
-  consecutive-nights count, p99 advisory behavior, cold-start handling, and VM
-  fail-open behavior.
-- [`scripts/tests/monitoring-config-apply.test.sh`](../../scripts/tests/monitoring-config-apply.test.sh)
-  verifies the reload-until-loaded loop, the panel check and the production-rule
-  coverage check against a stand-in store.
+  holds the workflow to running k6 inside the staging cluster against the
+  staging service.
 - [`scripts/tests/monitoring-scrape.test.sh`](../../scripts/tests/monitoring-scrape.test.sh)
   verifies the scrape jobs, the configuration checksums, the store's own scrape
   and each database's exporter, rendered through the charts.
-- [`scripts/tests/loadtest-vm-push.test.sh`](../../scripts/tests/loadtest-vm-push.test.sh)
-  verifies load-test trend rows map to Prometheus text before reaching the
-  shared VM transport.
 
 ## Investigating by hand
 

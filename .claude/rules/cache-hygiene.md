@@ -5,9 +5,11 @@
 [`.claude/hooks/git-post-commit.sh`](../hooks/git-post-commit.sh) after a
 successful auto-push and from
 [`.claude/hooks/posttooluse-cache-clean.sh`](../hooks/posttooluse-cache-clean.sh)
-after any other push. **No bypass.**
+after any other push and, through [`settings.json`](../settings.json), at every
+session start. **No bypass.**
 
-Reclaim the local build caches after **every** push. No exceptions.
+Reclaim the local build caches at **every** session start and after **every**
+push. No exceptions.
 
 ## What gets cleared
 
@@ -24,18 +26,22 @@ The cargo registry, the Go module cache, and tagged Docker images.
 `docker image prune -a` and `docker system prune -a` are banned; bare
 `image prune -f` drops dangling layers only.
 
-## Two triggers
+## Three triggers
 
-1. **Every push.** The auto-push path cleans on its way out. Any other push — a
+1. **Every session start.** A new, resumed, cleared or summarised session
+   cleans before its first message, however much disk is free.
+2. **Every push.** The auto-push path cleans on its way out. Any other push — a
    manual push tool call, or a retry after the auto-push aborted on a rebase
    conflict — is caught by the PostToolUse janitor.
-2. **A free-space floor.** Below the floor the cleaner runs on any Bash call,
+3. **A free-space floor.** Below the floor the cleaner runs on any Bash call,
    push or not. The floor defaults to 40 GiB; `OPENGATE_DISK_FLOOR_GB`
    overrides it.
 
-Both triggers defer while a build is in flight — `cargo clean` against a live
-target directory corrupts the build it races. The next Bash call after the build
-finishes still sees the disk below the floor and reclaims then.
+Every trigger defers while a build is in flight — `cargo clean` against a live
+target directory corrupts the build it races. A session that starts beside a
+build skips its clean, and the next push or the floor reclaims instead. The next
+Bash call after the build finishes still sees the disk below the floor and
+reclaims then.
 
 Run it by hand any time with `.claude/hooks/post-push-clean-caches.sh`.
 

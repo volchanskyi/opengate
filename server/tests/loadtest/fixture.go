@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -53,7 +54,24 @@ func PlanFixture(size FixtureSize, seed uint64) (FixturePlan, error) {
 	if err != nil {
 		return FixturePlan{}, err
 	}
+	return planFleet(size, devices, size == FixtureLopsided, seed), nil
+}
 
+// PlanFixtureFor decides a hand run's fleet from its device count, its split and a seed; 500
+// devices split evenly plan what the small size plans.
+func PlanFixtureFor(devices int, split FixtureSplit, seed uint64) (FixturePlan, error) {
+	if devices < 1 {
+		return FixturePlan{}, fmt.Errorf("a fleet of %d devices cannot be planned", devices)
+	}
+	if !slices.Contains(fixtureSplits, split) {
+		return FixturePlan{}, fmt.Errorf("unknown fixture split %q; the splits are %v", split, fixtureSplits)
+	}
+	size := FixtureSize(fmt.Sprintf("%d-%s", devices, split))
+	return planFleet(size, devices, split == SplitLopsided, seed), nil
+}
+
+// planFleet decides the customers, sites and accounts of a fleet of `devices`.
+func planFleet(size FixtureSize, devices int, lopsided bool, seed uint64) FixturePlan {
 	plan := FixturePlan{
 		Size:    size,
 		Seed:    seed,
@@ -63,13 +81,13 @@ func PlanFixture(size FixtureSize, seed uint64) (FixturePlan, error) {
 	// Every varying decision draws from this one seeded source in a fixed order.
 	source := &sequence{state: seed}
 
-	plan.Customers = planCustomers(size, devices, seed, source)
+	plan.Customers = planCustomers(devices, lopsided, seed, source)
 	for _, customer := range plan.Customers {
 		plan.Sites += customer.Sites
 	}
-	plan.Users = planUsers(size, seed)
+	plan.Users = planUsers(devices, seed)
 
-	return plan, nil
+	return plan
 }
 
 func fixtureDeviceCount(size FixtureSize) (int, error) {
@@ -84,8 +102,8 @@ func fixtureDeviceCount(size FixtureSize) (int, error) {
 }
 
 // planCustomers splits the fleet between customers, naming each after the run's seed.
-func planCustomers(size FixtureSize, devices int, seed uint64, source *sequence) []CustomerPlan {
-	shares := customerShares(size, devices, source)
+func planCustomers(devices int, lopsided bool, seed uint64, source *sequence) []CustomerPlan {
+	shares := customerShares(devices, lopsided, source)
 
 	customers := make([]CustomerPlan, 0, len(shares))
 	for i, share := range shares {
@@ -102,8 +120,8 @@ func planCustomers(size FixtureSize, devices int, seed uint64, source *sequence)
 
 // customerShares splits `devices` into per-customer counts that sum to it exactly, with
 // the remainder going to the first customer.
-func customerShares(size FixtureSize, devices int, source *sequence) []int {
-	if size == FixtureLopsided {
+func customerShares(devices int, lopsided bool, source *sequence) []int {
+	if lopsided {
 		majority := int(float64(devices) * lopsidedMajorityShare)
 		rest := spreadEvenly(devices-majority, 4, source)
 		return append([]int{majority}, rest...)
@@ -182,10 +200,10 @@ func sitesFor(devices int) int {
 	return sites
 }
 
-// planUsers builds the operator identities, more of them for a larger fleet.
-func planUsers(size FixtureSize, seed uint64) []UserPlan {
+// planUsers builds the operator identities, 20 from the large fleet's size up and 5 below it.
+func planUsers(devices int, seed uint64) []UserPlan {
 	count := 5
-	if size != FixtureSmall {
+	if devices >= referenceDevices*largeMultiple {
 		count = 20
 	}
 

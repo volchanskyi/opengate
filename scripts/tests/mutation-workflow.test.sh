@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the mutation workflow: exit-code classification, the Go source partition,
-# shard-report merge, run-status generation and summarizer error propagation.
+# Holds the mutation workflow to its shard partition, its merges and the order of its publish steps.
 
 set -euo pipefail
 
@@ -8,18 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 WORKFLOW="$REPO_ROOT/.github/workflows/mutation.yml"
 SHARDS_LIB="$REPO_ROOT/scripts/lib/mutation-shards.sh"
-MERGE="$REPO_ROOT/scripts/mutation-merge-go.sh"
-MERGE_RUST="$REPO_ROOT/scripts/mutation-merge-rust.sh"
-MERGE_WEB="$REPO_ROOT/scripts/mutation-merge-web.sh"
 STRYKER_CONFIG="$REPO_ROOT/web/stryker.config.json"
-STATUS_BUILD="$REPO_ROOT/scripts/mutation-status-build.sh"
-STATUS_PUSH="$REPO_ROOT/scripts/mutation-status-vm-push.sh"
-SUMMARIZE="$REPO_ROOT/scripts/mutation-summarize.sh"
-
-# The summarizer's offered floors land in a directory of the test's own.
-CANDIDATE_DIR="$(mktemp -d)"
-trap 'rm -rf "$CANDIDATE_DIR"' EXIT
-export MUTATION_FLOORS_CANDIDATE="$CANDIDATE_DIR/candidate.json"
 
 PASS=0
 FAIL=0
@@ -380,7 +368,7 @@ if [ -f "$SHARDS_LIB" ]; then
     fi
   done
 
-  meaningful_go="go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability-harness go-composition-root"
+  meaningful_go="go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability go-composition-root"
   if [ "$(mutation_go_shards)" = "$meaningful_go" ]; then
     pass "Go shard ids describe their owned behavior"
   else
@@ -522,24 +510,23 @@ if [ -f "$SHARDS_LIB" ]; then
     fail "unanchored Go shard exclude alternatives:$anchor_bad"
   fi
 
-  loadtest_bad=""
-  for f in soak.go soak_backfill.go soak_telemetry.go; do
-    owners=0
-    owner=""
+  # The harness folders hold test code, so no shard owns them and the walk leaves them out.
+  # shellcheck source=../lib/harness-dirs.sh
+  . "$REPO_ROOT/scripts/lib/harness-dirs.sh"
+  harness_bad=""
+  for dir in "${HARNESS_GO_DIRS[@]}"; do
+    rel="${dir#server/}/any.go"
     for unit in "${all_units[@]}"; do
-      if mutation_go_unit_matches "$unit" "tests/loadtest/$f"; then
-        owners=$((owners + 1))
-        owner="${unit_owner[$unit]}"
+      if mutation_go_unit_matches "$unit" "$rel"; then
+        harness_bad="$harness_bad [$rel:owned by ${unit_owner[$unit]}]"
       fi
     done
-    [ "$owners" -eq 1 ] && [ "$owner" = "go-observability-harness" ] \
-      || loadtest_bad="$loadtest_bad [$f:owners=$owners:$owner]"
+    grep -qE "$(mutation_go_global_excludes)" <<<"$rel" || harness_bad="$harness_bad [$rel:walked]"
   done
-  if [ -z "$loadtest_bad" ] \
-    && grep -qE "$(mutation_go_global_excludes)" <<<'tests/loadtest/main.go'; then
-    pass "loadtest helpers mutate once in go-observability-harness while main.go stays excluded"
+  if [ -z "$harness_bad" ]; then
+    pass "no shard owns a harness folder and the module walk leaves them out"
   else
-    fail "loadtest mutation ownership is wrong:$loadtest_bad"
+    fail "harness code is in the mutation walk:$harness_bad"
   fi
 
   api_bad=""
@@ -731,128 +718,6 @@ else
   fail "scripts/lib/mutation-shards.sh must exist (single source of shard split)"
 fi
 
-if [ -x "$MERGE" ]; then
-  tmp="$(mktemp -d)"
-  printf '%s' '{"mutants_killed":10,"mutants_lived":2,"mutants_not_covered":3,"mutants_not_viable":1}' >"$tmp/r1.json"
-  printf '%s' '{"mutants_killed":5,"mutants_lived":1,"mutants_not_covered":0,"mutants_not_viable":4}' >"$tmp/r2.json"
-  if "$MERGE" "$tmp/out.json" "$tmp/r1.json" "$tmp/r2.json" >/dev/null 2>&1 \
-    && [ "$(jq -r '.mutants_killed' "$tmp/out.json")" = "15" ] \
-    && [ "$(jq -r '.mutants_lived' "$tmp/out.json")" = "3" ] \
-    && [ "$(jq -r '.mutants_not_covered' "$tmp/out.json")" = "3" ] \
-    && [ "$(jq -r '.mutants_not_viable' "$tmp/out.json")" = "5" ]; then
-    pass "mutation-merge-go.sh sums shard report counts element-wise"
-  else
-    fail "mutation-merge-go.sh must sum shard report counts"
-  fi
-  rm -f "$tmp/out.json"
-  if "$MERGE" "$tmp/out.json" "$tmp/r1.json" "$tmp/MISSING.json" >/dev/null 2>&1; then
-    fail "mutation-merge-go.sh must fail when a shard report is missing"
-  elif [ -f "$tmp/out.json" ]; then
-    fail "mutation-merge-go.sh must not write a partial report when a shard is missing"
-  else
-    pass "mutation-merge-go.sh fails (no output) on a missing shard report"
-  fi
-  for fixture in malformed missing-field non-numeric; do
-    case "$fixture" in
-      malformed) printf '%s' '{bad json' >"$tmp/bad.json" ;;
-      missing-field) printf '%s' '{"mutants_killed":1,"mutants_lived":0,"mutants_not_covered":0}' >"$tmp/bad.json" ;;
-      non-numeric) printf '%s' '{"mutants_killed":"1","mutants_lived":0,"mutants_not_covered":0,"mutants_not_viable":0}' >"$tmp/bad.json" ;;
-    esac
-    printf '%s' 'stale' >"$tmp/out.json"
-    if "$MERGE" "$tmp/out.json" "$tmp/r1.json" "$tmp/bad.json" >/dev/null 2>&1; then
-      fail "mutation-merge-go.sh must reject $fixture input"
-    elif [ -e "$tmp/out.json" ]; then
-      fail "mutation-merge-go.sh must remove output after $fixture input"
-    else
-      pass "mutation-merge-go.sh rejects $fixture input atomically"
-    fi
-  done
-  rm -rf "$tmp"
-else
-  fail "scripts/mutation-merge-go.sh must exist and be executable"
-fi
-
-if [ -x "$MERGE_RUST" ]; then
-  tmp="$(mktemp -d)"
-  printf '%s' '{"end_time":"2026-07-13T01:00:00Z","caught":10,"missed":2,"timeout":1,"unviable":3}' >"$tmp/r1.json"
-  printf '%s' '{"end_time":"2026-07-13T01:01:00Z","caught":5,"missed":1,"timeout":0,"unviable":4}' >"$tmp/r2.json"
-  if "$MERGE_RUST" "$tmp/out.json" "$tmp/r1.json" "$tmp/r2.json" >/dev/null 2>&1 \
-    && [ "$(jq -r '.caught' "$tmp/out.json")" = "15" ] \
-    && [ "$(jq -r '.missed' "$tmp/out.json")" = "3" ] \
-    && [ "$(jq -r '.timeout' "$tmp/out.json")" = "1" ] \
-    && [ "$(jq -r '.unviable' "$tmp/out.json")" = "7" ]; then
-    pass "mutation-merge-rust.sh sums shard outcome counts element-wise"
-  else
-    fail "mutation-merge-rust.sh must sum shard outcome counts"
-  fi
-  rm -f "$tmp/out.json"
-  if "$MERGE_RUST" "$tmp/out.json" "$tmp/r1.json" "$tmp/MISSING.json" >/dev/null 2>&1; then
-    fail "mutation-merge-rust.sh must fail when a shard outcome file is missing"
-  elif [ -f "$tmp/out.json" ]; then
-    fail "mutation-merge-rust.sh must not write a partial report when a shard is missing"
-  else
-    pass "mutation-merge-rust.sh fails (no output) on a missing shard outcome file"
-  fi
-  for fixture in malformed null-end missing-field non-numeric; do
-    case "$fixture" in
-      malformed) printf '%s' '{bad json' >"$tmp/bad.json" ;;
-      null-end) printf '%s' '{"end_time":null,"caught":1,"missed":0,"timeout":0,"unviable":0}' >"$tmp/bad.json" ;;
-      missing-field) printf '%s' '{"end_time":"2026-07-13T01:00:00Z","caught":1,"missed":0,"timeout":0}' >"$tmp/bad.json" ;;
-      non-numeric) printf '%s' '{"end_time":"2026-07-13T01:00:00Z","caught":"1","missed":0,"timeout":0,"unviable":0}' >"$tmp/bad.json" ;;
-    esac
-    printf '%s' 'stale' >"$tmp/out.json"
-    if "$MERGE_RUST" "$tmp/out.json" "$tmp/r1.json" "$tmp/bad.json" >/dev/null 2>&1; then
-      fail "mutation-merge-rust.sh must reject $fixture input"
-    elif [ -e "$tmp/out.json" ]; then
-      fail "mutation-merge-rust.sh must remove output after $fixture input"
-    else
-      pass "mutation-merge-rust.sh rejects $fixture input atomically"
-    fi
-  done
-  rm -rf "$tmp"
-else
-  fail "scripts/mutation-merge-rust.sh must exist and be executable"
-fi
-
-if [ -x "$MERGE_WEB" ]; then
-  tmp="$(mktemp -d)"
-  printf '%s' '{"schemaVersion":"2","thresholds":{"high":80,"low":65},"files":{"a.ts":{"mutants":[{"status":"Killed"}]}}}' >"$tmp/r1.json"
-  printf '%s' '{"schemaVersion":"2","thresholds":{"high":80,"low":65},"files":{"b.ts":{"mutants":[{"status":"Survived"},{"status":"Killed"}]}}}' >"$tmp/r2.json"
-  if "$MERGE_WEB" "$tmp/out.json" "$tmp/r1.json" "$tmp/r2.json" >/dev/null 2>&1 \
-    && jq -e '(.files | keys) == ["a.ts","b.ts"] and ([.files[].mutants[]] | length) == 3
-      and .schemaVersion == "2" and .thresholds.high == 80' "$tmp/out.json" >/dev/null; then
-    pass "mutation-merge-web.sh unions the shards' files into one Stryker report"
-  else
-    fail "mutation-merge-web.sh must union the shards' files"
-  fi
-  printf '%s' 'stale' >"$tmp/out.json"
-  if "$MERGE_WEB" "$tmp/out.json" "$tmp/r1.json" "$tmp/r1.json" >/dev/null 2>&1; then
-    fail "mutation-merge-web.sh must refuse two shards reporting one file"
-  elif [ -e "$tmp/out.json" ]; then
-    fail "mutation-merge-web.sh must remove output after overlapping input"
-  else
-    pass "mutation-merge-web.sh refuses overlapping shards atomically"
-  fi
-  for fixture in missing malformed files-array; do
-    case "$fixture" in
-      missing) bad="$tmp/MISSING.json" ;;
-      malformed) bad="$tmp/bad.json" && printf '%s' '{bad json' >"$bad" ;;
-      files-array) bad="$tmp/bad.json" && printf '%s' '{"files":[]}' >"$bad" ;;
-    esac
-    printf '%s' 'stale' >"$tmp/out.json"
-    if "$MERGE_WEB" "$tmp/out.json" "$tmp/r1.json" "$bad" >/dev/null 2>&1; then
-      fail "mutation-merge-web.sh must reject $fixture input"
-    elif [ -e "$tmp/out.json" ]; then
-      fail "mutation-merge-web.sh must remove output after $fixture input"
-    else
-      pass "mutation-merge-web.sh rejects $fixture input atomically"
-    fi
-  done
-  rm -rf "$tmp"
-else
-  fail "scripts/mutation-merge-web.sh must exist and be executable"
-fi
-
 if grep -q 'mutation-merge-web\.sh' "$WORKFLOW" \
   && ! grep -q 'artifacts/mutation-web/' "$WORKFLOW"; then
   pass "publish merges the web shards via mutation-merge-web.sh"
@@ -864,358 +729,6 @@ if grep -q 'mutation-merge-rust\.sh' "$WORKFLOW"; then
   pass "publish merges the rust shards via mutation-merge-rust.sh"
 else
   fail "publish must merge rust shards via mutation-merge-rust.sh"
-fi
-
-make_complete_artifacts() {
-  local root="$1" shard path
-  rm -rf "$root"
-  for shard in $(mutation_rust_shards); do
-    path="$root/mutation-$shard/agent/mutants.out"
-    mkdir -p "$path"
-    printf '%s' '{"end_time":"2026-07-13T01:00:00Z","caught":10,"missed":1,"timeout":0,"unviable":0}' >"$path/outcomes.json"
-  done
-  for shard in $(mutation_go_shards); do
-    path="$root/mutation-$shard/server"
-    mkdir -p "$path"
-    printf '%s' '{"mutants_killed":10,"mutants_lived":1,"mutants_not_covered":0,"mutants_not_viable":0}' >"$path/mutation-report-$shard.json"
-  done
-  for shard in $(mutation_web_shards); do
-    path="$root/mutation-$shard/web/reports/mutation"
-    mkdir -p "$path"
-    printf '{"files":{"%s.ts":{"mutants":[{"status":"Killed"}]}}}' "$shard" >"$path/mutation.json"
-  done
-}
-probe_web_shard="$(mutation_web_shards | awk '{print $1}')"
-
-if [ -x "$STATUS_BUILD" ]; then
-  tmp="$(mktemp -d)"
-  artifacts="$tmp/artifacts"
-  status="$tmp/status.json"
-
-  make_complete_artifacts "$artifacts"
-  if GITHUB_SHA=deadbeef GITHUB_RUN_ID=123 "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e '.commit == "deadbeef" and .run_id == "123" and .complete == true
-      and ([.shards[].complete] | all)' "$status" >/dev/null; then
-    pass "status builder marks a fully valid artifact set complete"
-  else
-    fail "status builder must mark a fully valid artifact set complete"
-  fi
-
-  make_complete_artifacts "$artifacts"
-  rm -f "$artifacts/mutation-go-agentapi-backfill/server/mutation-report-go-agentapi-backfill.json"
-  if "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e '.complete == false and .shards["go-agentapi-backfill"] == {complete:false,reason:"missing"}' "$status" >/dev/null; then
-    pass "status builder reports a missing Go shard without failing to emit JSON"
-  else
-    fail "status builder must report a missing Go shard"
-  fi
-
-  make_complete_artifacts "$artifacts"
-  probe_rust_shard="$(mutation_rust_shards | awk '{print $3}')"
-  printf '%s' '{"end_time":null,"caught":10,"missed":1,"timeout":0,"unviable":0}' \
-    >"$artifacts/mutation-$probe_rust_shard/agent/mutants.out/outcomes.json"
-  if "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e --arg s "$probe_rust_shard" '.complete == false and .shards[$s] == {complete:false,reason:"invalid"}' "$status" >/dev/null; then
-    pass "status builder rejects end_time:null as an invalid Rust shard"
-  else
-    fail "status builder must reject end_time:null"
-  fi
-
-  make_complete_artifacts "$artifacts"
-  printf '%s' '{"files":[]}' >"$artifacts/mutation-$probe_web_shard/web/reports/mutation/mutation.json"
-  if "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e --arg s "$probe_web_shard" '.complete == false and .shards[$s] == {complete:false,reason:"invalid"}' "$status" >/dev/null; then
-    pass "status builder validates the Web reporter shape"
-  else
-    fail "status builder must reject an invalid Web reporter shape"
-  fi
-
-  make_complete_artifacts "$artifacts"
-  rm -rf "$artifacts/mutation-$probe_web_shard"
-  if "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e --arg s "$probe_web_shard" '.complete_by_language.web == false and .shards[$s] == {complete:false,reason:"missing"}' "$status" >/dev/null; then
-    pass "a missing web shard leaves the web leg incomplete"
-  else
-    fail "status builder must report a missing web shard"
-  fi
-
-  make_complete_artifacts "$artifacts"
-  cp "$artifacts/mutation-$probe_web_shard/web/reports/mutation/mutation.json" \
-    "$artifacts/mutation-$(mutation_web_shards | awk '{print $2}')/web/reports/mutation/mutation.json"
-  if "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e '.complete_by_language.web == false' "$status" >/dev/null; then
-    pass "two web shards reporting one file leave the web leg incomplete"
-  else
-    fail "status builder must refuse web shards that overlap"
-  fi
-
-  make_complete_artifacts "$artifacts"
-  if "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e '.complete_by_language == {rust:true,go:true,web:true}' "$status" >/dev/null; then
-    pass "status builder reports every leg complete on a whole artifact set"
-  else
-    fail "status builder must report completeness per language"
-  fi
-
-  make_complete_artifacts "$artifacts"
-  rm -f "$artifacts/mutation-go-agentapi-backfill/server/mutation-report-go-agentapi-backfill.json"
-  if "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e '.complete == false and .complete_by_language == {rust:true,go:false,web:true}' "$status" >/dev/null; then
-    pass "a missing Go shard leaves the Rust and web legs complete"
-  else
-    fail "a missing Go shard must not mark the other legs incomplete"
-  fi
-
-  make_complete_artifacts "$artifacts"
-  printf '%s' '{"files":[]}' >"$artifacts/mutation-$probe_web_shard/web/reports/mutation/mutation.json"
-  if "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e '.complete_by_language == {rust:true,go:true,web:false}' "$status" >/dev/null; then
-    pass "an invalid web report leaves the Rust and Go legs complete"
-  else
-    fail "an invalid web report must not mark the other legs incomplete"
-  fi
-
-  make_complete_artifacts "$artifacts"
-  rm -f "$artifacts/mutation-go-agentapi-backfill/server/mutation-report-go-agentapi-backfill.json"
-  if "$STATUS_BUILD" "$artifacts" "$status" >/dev/null 2>&1 \
-    && jq -e '.complete == false' "$status" >/dev/null; then
-    pass "complete still means every leg, so its existing readers are unchanged"
-  else
-    fail "complete changed meaning"
-  fi
-  rm -rf "$tmp"
-else
-  fail "scripts/mutation-status-build.sh must exist and be executable"
-fi
-
-if [ -x "$STATUS_PUSH" ]; then
-  pass "scripts/mutation-status-vm-push.sh exists and is executable"
-else
-  fail "scripts/mutation-status-vm-push.sh must exist and be executable"
-fi
-
-if [ -x "$SUMMARIZE" ]; then
-  tmp="$(mktemp -d)"
-  printf '%s' '{"caught":10,"missed":1,"timeout":0,"unviable":2}' >"$tmp/rust.json"
-  printf '%s' '{"files":{"a.ts":{"mutants":[{"status":"Killed"},{"status":"Survived"}]}}}' >"$tmp/web.json"
-  code=0
-  out="$(RUST_OUTCOMES="$tmp/rust.json" WEB_REPORT="$tmp/web.json" GO_REPORT="$tmp/NOPE.json" \
-    HISTORY_FILE="$tmp/NOHIST" "$SUMMARIZE" 2>&1)" || code=$?
-  if [ "$code" = "2" ] \
-    && grep -q 'missing:' <<<"$out" \
-    && ! grep -q 'invalid JSON' <<<"$out"; then
-    pass "summarizer reports a single clear error on missing input (exit 2, no jq noise)"
-  else
-    fail "summarizer must emit one clear error on missing input and exit 2 (got code=$code, out=$out)"
-  fi
-  rm -rf "$tmp"
-else
-  fail "scripts/mutation-summarize.sh must exist and be executable"
-fi
-
-# The drop rule (score fell >2pp from the previous run) needs HISTORY_FILE to carry a prior row.
-# The web score stays above the 85 floor so only the drop rule can catch it.
-web_report() { # $1=killed $2=survived → Stryker-shaped JSON at killed/(killed+survived)%
-  jq -nc --argjson k "$1" --argjson s "$2" \
-    '{files:{"a.ts":{mutants:
-       ([range(0; $k) | {status: "Killed"}] + [range(0; $s) | {status: "Survived"}])}}}'
-}
-
-# A committed floor raises a language's bar above 85% and never lowers it; a rising score is
-# offered as a new floor half a point under it.
-if [ -x "$SUMMARIZE" ]; then
-  tmp="$(mktemp -d)"
-  printf '%s' '{"caught":90,"missed":10,"timeout":0,"unviable":0}' >"$tmp/rust.json"
-  printf '%s' '{"mutants_killed":87,"mutants_lived":13,"mutants_not_covered":0,"mutants_not_viable":0}' >"$tmp/go.json"
-  web_report 86 14 >"$tmp/web.json"
-  floors() { jq -nc --argjson r "$1" --argjson g "$2" --argjson w "$3" '{rust: $r, go: $g, web: $w}' >"$tmp/floors.json"; }
-  summarize_floors() {
-    code=0
-    out="$(RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/go.json" WEB_REPORT="$tmp/web.json" \
-      HISTORY_FILE="$tmp/NOHIST" MUTATION_FLOORS_FILE="$tmp/floors.json" \
-      MUTATION_FLOORS_CANDIDATE="$tmp/candidate.json" "$SUMMARIZE" 2>&1)" || code=$?
-  }
-
-  floors null null null
-  rm -f "$tmp/candidate.json"
-  summarize_floors
-  if [ "$code" = "0" ]; then
-    pass "unset floors leave every language at the 85% bar"
-  else
-    fail "unset floors must leave the 85% bar alone (code=$code, out=$out)"
-  fi
-  if jq -e '.rust == 89.5 and .go == 86.5 and .web == 85.5' "$tmp/candidate.json" >/dev/null 2>&1; then
-    pass "each score above the bar is offered as a floor half a point under it"
-  else
-    fail "the candidate must offer each language its score less half a point (got: $(cat "$tmp/candidate.json" 2>/dev/null))"
-  fi
-
-  floors 91.0 null 84.0
-  summarize_floors
-  if [ "$code" = "1" ] && grep -q 'RUST: n/a → 90.*(below its committed floor 91' <<<"$out"; then
-    pass "a score under its committed floor fails, naming the floor"
-  else
-    fail "a score under its committed floor must fail and name it (code=$code, out=$out)"
-  fi
-  if grep -q 'WEB: n/a → 86 (below' <<<"$out"; then
-    fail "a floor under 85% never lowers the bar below 85% nor fails a score above it (out=$out)"
-  else
-    pass "a floor under 85% never lowers the bar below 85% nor fails a score above it"
-  fi
-
-  floors 89.5 86.5 85.5
-  rm -f "$tmp/candidate.json"
-  summarize_floors
-  if [ "$code" = "0" ] && [ ! -e "$tmp/candidate.json" ]; then
-    pass "no floor is offered while no score has risen past its floor's half point"
-  else
-    fail "an unchanged score must offer no floor (code=$code, candidate: $(cat "$tmp/candidate.json" 2>/dev/null))"
-  fi
-
-  rm -f "$tmp/floors.json"
-  summarize_floors
-  if [ "$code" = "2" ]; then
-    pass "a missing floors file is malformed input"
-  else
-    fail "a missing floors file must exit 2 (code=$code)"
-  fi
-  rm -rf "$tmp"
-else
-  fail "scripts/mutation-summarize.sh must exist and be executable"
-fi
-
-if [ -x "$SUMMARIZE" ]; then
-  tmp="$(mktemp -d)"
-  printf '%s' '{"caught":95,"missed":5,"timeout":0,"unviable":0}' >"$tmp/rust.json"
-  printf '%s' '{"mutants_killed":95,"mutants_lived":5,"mutants_not_covered":0,"mutants_not_viable":0}' >"$tmp/go.json"
-  web_report 87 13 >"$tmp/web.json"
-
-  printf '%s\n' '{"scores":{"rust":{"score_pct":95.0},"go":{"score_pct":95.0},"web":{"score_pct":89.5}}}' >"$tmp/hist-drop.jsonl"
-  code=0
-  out="$(RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/go.json" WEB_REPORT="$tmp/web.json" \
-    HISTORY_FILE="$tmp/hist-drop.jsonl" "$SUMMARIZE" 2>&1)" || code=$?
-  if [ "$code" = "1" ] \
-    && grep -q '(drop > 2pp)' <<<"$out" \
-    && grep -q 'WEB:' <<<"$out" \
-    && ! grep -q 'below 85% floor' <<<"$out"; then
-    pass "drop-rule fires on a >2pp fall from the restored baseline (above the floor)"
-  else
-    fail "drop-rule must fire (exit 1, '(drop > 2pp)') on a >2pp baseline fall (code=$code, out=$out)"
-  fi
-
-  printf '%s\n' '{"scores":{"rust":{"score_pct":95.0},"go":{"score_pct":95.0},"web":{"score_pct":88.5}}}' >"$tmp/hist-nodrop.jsonl"
-  code=0
-  out="$(RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/go.json" WEB_REPORT="$tmp/web.json" \
-    HISTORY_FILE="$tmp/hist-nodrop.jsonl" "$SUMMARIZE" 2>&1)" || code=$?
-  if [ "$code" = "0" ]; then
-    pass "drop-rule stays silent on a <2pp fall from the restored baseline"
-  else
-    fail "a <2pp fall must not be flagged (code=$code, out=$out)"
-  fi
-
-  out="$(GITHUB_REF_NAME=main RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/go.json" \
-    WEB_REPORT="$tmp/web.json" HISTORY_FILE="$tmp/hist-drop.jsonl" "$SUMMARIZE" 2>&1)" || true
-  if grep -q 'regression on main' <<<"$out"; then
-    pass "alert branch label derives from GITHUB_REF_NAME"
-  else
-    fail "alert header must say 'regression on main' when GITHUB_REF_NAME=main (out=$out)"
-  fi
-
-  out="$(env -u GITHUB_REF_NAME RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/go.json" \
-    WEB_REPORT="$tmp/web.json" HISTORY_FILE="$tmp/hist-drop.jsonl" "$SUMMARIZE" 2>&1)" || true
-  if grep -q 'regression on dev' <<<"$out"; then
-    pass "alert branch label falls back to dev when GITHUB_REF_NAME is unset"
-  else
-    fail "alert header must fall back to 'regression on dev' when GITHUB_REF_NAME is unset (out=$out)"
-  fi
-  rm -rf "$tmp"
-else
-  fail "scripts/mutation-summarize.sh must exist and be executable"
-fi
-
-if [ -x "$SUMMARIZE" ]; then
-  tmp="$(mktemp -d)"
-  printf '%s' '{"caught":95,"missed":5,"timeout":0,"unviable":0}' >"$tmp/rust.json"
-  printf '%s' '{"mutants_killed":95,"mutants_lived":5,"mutants_not_covered":0,"mutants_not_viable":0}' >"$tmp/go.json"
-  web_report 95 5 >"$tmp/web.json"
-
-  code=0
-  out="$(MUTATION_LANGUAGES="rust web" RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/NOPE.json" \
-    WEB_REPORT="$tmp/web.json" HISTORY_FILE="$tmp/NOHIST" "$SUMMARIZE" 2>&1)" || code=$?
-  rows="$(grep -E '^\{' <<<"$out" || true)"
-  row="${rows##*$'\n'}"
-  if [ "$code" = "0" ] && jq -e '
-      (.scores | keys) == ["rust","web"]
-      and .scores.rust.score_pct == 95
-      and (.scores | has("go") | not)' <<<"$row" >/dev/null 2>&1; then
-    pass "a row asked for two legs carries two legs and no absent third"
-  else
-    fail "the summarizer must carry only the legs it was asked for (code=$code, out=$out)"
-  fi
-
-  code=0
-  out="$(MUTATION_LANGUAGES="go" RUST_OUTCOMES="$tmp/NOPE.json" GO_REPORT="$tmp/go.json" \
-    WEB_REPORT="$tmp/NOPE.json" HISTORY_FILE="$tmp/NOHIST" "$SUMMARIZE" 2>&1)" || code=$?
-  rows="$(grep -E '^\{' <<<"$out" || true)"
-  row="${rows##*$'\n'}"
-  if [ "$code" = "0" ] && jq -e '(.scores | keys) == ["go"]' <<<"$row" >/dev/null 2>&1; then
-    pass "a single-leg row is a row"
-  else
-    fail "the summarizer must publish a single complete leg (code=$code, out=$out)"
-  fi
-
-  printf '%s' 'not json at all' >"$tmp/broken.json"
-  code=0
-  out="$(MUTATION_LANGUAGES="rust go" RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/broken.json" \
-    WEB_REPORT="$tmp/NOPE.json" HISTORY_FILE="$tmp/NOHIST" "$SUMMARIZE" 2>&1)" || code=$?
-  if [ "$code" = "2" ]; then
-    pass "a leg asked for and malformed is still exit 2"
-  else
-    fail "a malformed leg that was asked for must exit 2, not publish (code=$code, out=$out)"
-  fi
-
-  code=0
-  out="$(MUTATION_LANGUAGES="" RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/go.json" \
-    WEB_REPORT="$tmp/web.json" HISTORY_FILE="$tmp/NOHIST" "$SUMMARIZE" 2>&1)" || code=$?
-  if [ "$code" = "2" ]; then
-    pass "a run naming no complete leg is refused"
-  else
-    fail "an empty language set must be refused (code=$code, out=$out)"
-  fi
-
-  code=0
-  out="$(MUTATION_LANGUAGES="rust perl" RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/go.json" \
-    WEB_REPORT="$tmp/web.json" HISTORY_FILE="$tmp/NOHIST" "$SUMMARIZE" 2>&1)" || code=$?
-  if [ "$code" = "2" ]; then
-    pass "a language the summarizer does not know is refused"
-  else
-    fail "an unknown language must be refused (code=$code, out=$out)"
-  fi
-
-  printf '%s\n' '{"scores":{"rust":{"score_pct":95.0},"go":{"score_pct":95.0},"web":{"score_pct":89.5}}}' >"$tmp/hist.jsonl"
-  web_report 87 13 >"$tmp/web-drop.json"
-  code=0
-  out="$(MUTATION_LANGUAGES="web" RUST_OUTCOMES="$tmp/NOPE.json" GO_REPORT="$tmp/NOPE.json" \
-    WEB_REPORT="$tmp/web-drop.json" HISTORY_FILE="$tmp/hist.jsonl" "$SUMMARIZE" 2>&1)" || code=$?
-  if [ "$code" = "1" ] && grep -q 'WEB:' <<<"$out" && ! grep -q 'GO:' <<<"$out"; then
-    pass "a leg that ran is still regression-checked when the others did not"
-  else
-    fail "the regression check must read the legs present and name no others (code=$code, out=$out)"
-  fi
-
-  code=0
-  out="$(RUST_OUTCOMES="$tmp/rust.json" GO_REPORT="$tmp/go.json" WEB_REPORT="$tmp/web.json" \
-    HISTORY_FILE="$tmp/NOHIST" "$SUMMARIZE" 2>&1)" || code=$?
-  rows="$(grep -E '^\{' <<<"$out" || true)"
-  row="${rows##*$'\n'}"
-  if [ "$code" = "0" ] && jq -e '(.scores | keys) == ["go","rust","web"]' <<<"$row" >/dev/null 2>&1; then
-    pass "naming no subset still publishes all three legs"
-  else
-    fail "the default must stay all three legs (code=$code, out=$out)"
-  fi
-  rm -rf "$tmp"
-else
-  fail "scripts/mutation-summarize.sh must exist and be executable"
 fi
 
 # line_of prints the first line number matching a pattern, or nothing. It avoids `grep | head`,

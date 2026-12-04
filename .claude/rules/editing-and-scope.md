@@ -59,8 +59,8 @@ non-negotiable conventions:
 
 1. **Link, don't paraphrase** — never copy numbers, versions, flags or paths
    into prose; link to the source.
-2. **Every ADR describes live state** — edit in place, delete one whose decision
-   leaves nothing behind.
+2. **Every ADR describes live state** —
+   [`plans-and-adrs.md`](plans-and-adrs.md#adrs).
 3. **Docs and comments describe live state only** —
    [`docs-live-state.md`](docs-live-state.md).
 4. **Every page opens with its contents** — every page under `docs/` except

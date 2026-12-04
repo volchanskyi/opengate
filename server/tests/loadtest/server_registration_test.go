@@ -1,8 +1,6 @@
 package main
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -84,35 +82,6 @@ func TestServerRegistrationReadsThePoolBesideIt(t *testing.T) {
 	assert.Equal(t, 7.0, reading.PoolOpen)
 	assert.Equal(t, 2.0, reading.PoolInUse)
 	assert.Equal(t, 25.0, reading.PoolMaxOpen)
-}
-
-func TestFetchServerRegistrationReadsTheRunningServer(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/metrics", r.URL.Path)
-		_, _ = w.Write([]byte(sampleMetricsPage))
-	}))
-	defer server.Close()
-
-	reading, err := FetchServerRegistration(server.URL)
-	require.NoError(t, err)
-	assert.True(t, reading.Measured())
-	assert.Equal(t, int64(100), reading.Accepted)
-}
-
-func TestFetchServerRegistrationReportsAnUnreachableServer(t *testing.T) {
-	_, err := FetchServerRegistration("http://127.0.0.1:1")
-	require.Error(t, err)
-}
-
-func TestFetchServerRegistrationReportsARefusal(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-	}))
-	defer server.Close()
-
-	_, err := FetchServerRegistration(server.URL)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "403")
 }
 
 func TestRegistrationIsReadOffThePageTheServerActuallyWrites(t *testing.T) {

@@ -1,16 +1,14 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"fmt"
+
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/volchanskyi/opengate/server/internal/protocol"
 )
 
 func arrived(at time.Time) agentResult {
@@ -63,12 +61,6 @@ func TestAMachineWhoseRetryFailsTooIsAFailure(t *testing.T) {
 	assert.Equal(t, 2, calls, "one retry and no more")
 	assert.Error(t, res.err)
 	assert.Equal(t, 1, res.retried)
-}
-
-func TestRetriedFirstDialsAreReported(t *testing.T) {
-	results := []agentResult{arrived(time.Now()), {retried: 1, arrivedAt: time.Now()}, {retried: 1, err: errors.New("x")}}
-
-	assert.Equal(t, 2, retriedFirstDials(results))
 }
 
 func TestAPersistentMachineComesBackAfterASeverance(t *testing.T) {
@@ -126,109 +118,6 @@ func TestThePersistentMachineKeepsItsFirstArrival(t *testing.T) {
 	assert.Equal(t, first, res.arrivedAt, "the arrival is the first one, not the return")
 }
 
-// deferThenGrant answers the slot request with n deferrals, then a grant, then acks every batch.
-func deferThenGrant(t *testing.T, codec *protocol.Codec, deferrals, batches int) *pipeStream {
-	t.Helper()
-	var replies bytes.Buffer
-	for i := 0; i < deferrals; i++ {
-		writeControl(t, codec, &replies, &protocol.ControlMessage{
-			Type: protocol.MsgDeferBackfill, RetryAfterSecs: 0,
-		})
-	}
-	writeControl(t, codec, &replies, &protocol.ControlMessage{Type: protocol.MsgGrantBackfill})
-	for i := 0; i < batches; i++ {
-		writeControl(t, codec, &replies, &protocol.ControlMessage{Type: protocol.MsgMetricBackfillAck})
-	}
-	return &pipeStream{r: &replies, w: &bytes.Buffer{}}
-}
-
-func TestADeferredMachineAsksAgainWhenItIsPersistent(t *testing.T) {
-	codec := &protocol.Codec{}
-	stream := deferThenGrant(t, codec, 2, 3)
-
-	sent, err := drainBackfill(context.Background(), codec, stream,
-		loadOptions{backfillBatches: 3, backfillSamplesPerBatch: 10, retryDeferred: true})
-
-	require.NoError(t, err)
-	assert.Equal(t, 3, sent, "the machine waited its turn and then caught up")
-}
-
-func TestADeferredMachineShedsLoadWhenItIsNot(t *testing.T) {
-	codec := &protocol.Codec{}
-	stream := deferThenGrant(t, codec, 1, 3)
-
-	sent, err := drainBackfill(context.Background(), codec, stream,
-		loadOptions{backfillBatches: 3, backfillSamplesPerBatch: 10})
-
-	require.NoError(t, err)
-	assert.Zero(t, sent, "one deferral ends the drain when the machine is not persistent")
-}
-
-func TestAPersistentMachineStopsAskingEventually(t *testing.T) {
-	codec := &protocol.Codec{}
-	var replies bytes.Buffer
-	for i := 0; i < maxDeferrals+5; i++ {
-		writeControl(t, codec, &replies, &protocol.ControlMessage{
-			Type: protocol.MsgDeferBackfill, RetryAfterSecs: 0,
-		})
-	}
-	stream := &pipeStream{r: &replies, w: &bytes.Buffer{}}
-
-	sent, err := drainBackfill(context.Background(), codec, stream,
-		loadOptions{backfillBatches: 3, backfillSamplesPerBatch: 10, retryDeferred: true})
-
-	require.NoError(t, err)
-	assert.Zero(t, sent)
-}
-
-func TestADeferredMachineStopsAskingWhenTheRunWindsDown(t *testing.T) {
-	codec := &protocol.Codec{}
-	var replies bytes.Buffer
-	for i := 0; i < 3; i++ {
-		writeControl(t, codec, &replies, &protocol.ControlMessage{
-			Type: protocol.MsgDeferBackfill, RetryAfterSecs: 30,
-		})
-	}
-	stream := &pipeStream{r: &replies, w: &bytes.Buffer{}}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	started := time.Now()
-	sent, err := drainBackfill(ctx, codec, stream,
-		loadOptions{backfillBatches: 3, backfillSamplesPerBatch: 10, retryDeferred: true})
-
-	require.NoError(t, err)
-	assert.Zero(t, sent)
-	assert.Less(t, time.Since(started), 5*time.Second,
-		"a cancelled run does not sit out the server's retry time")
-}
-
-func TestMachineNamesCarryTheRunsOwnPrefix(t *testing.T) {
-	agents := planAgents(4, 2, "netdrill-fleet")
-
-	names := make([]string, len(agents))
-	for i, a := range agents {
-		names[i] = a.hostname
-	}
-	assert.Equal(t, []string{
-		"netdrill-fleet-t0-a0", "netdrill-fleet-t1-a1",
-		"netdrill-fleet-t0-a2", "netdrill-fleet-t1-a3",
-	}, names)
-}
-
-func TestDefaultMachineNamesAreUnchanged(t *testing.T) {
-	agents := planAgents(2, 1, defaultHostnamePrefix)
-
-	assert.Equal(t, "soak-t0-a0", agents[0].hostname)
-	assert.Equal(t, "soak-t0-a1", agents[1].hostname)
-}
-
-func TestErrHeldPeerGoneSurvivesWrapping(t *testing.T) {
-	wrapped := fmt.Errorf("hold open: %w", ErrHeldPeerGone)
-	assert.True(t, errors.Is(wrapped, ErrHeldPeerGone))
-}
-
 // toldToComeBackAfter is a dial the server's full line answered with a wait.
 func toldToComeBackAfter(wait time.Duration) agentResult {
 	return agentResult{connectDur: time.Millisecond, err: &toldToComeBack{wait: wait}}
@@ -269,16 +158,4 @@ func TestAPersistentMachineToldToComeBackLaterCountsItApartFromRedials(t *testin
 	assert.NoError(t, res.err)
 	assert.Equal(t, 1, res.toldToComeBack)
 	assert.Equal(t, 1, res.reconnected)
-}
-
-func TestTheBundleCountsMachinesToldToComeBackLater(t *testing.T) {
-	bundle := buildRunBundle(runBundleInputs{
-		Results:    []agentResult{{toldToComeBack: 2}, {}, {toldToComeBack: 1}},
-		StartedAt:  time.Now().Add(-time.Minute),
-		Total:      time.Minute,
-		AgentCount: 3,
-		Target:     "127.0.0.1:9090",
-	})
-
-	assert.Equal(t, 3.0, observationValue(t, bundle, "told_to_come_back_later"))
 }

@@ -7,24 +7,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/mutation-shards.sh
 . "$SCRIPT_DIR/lib/mutation-shards.sh"
 
-# The Rust mutant counter, overridable so tests can state a count without building a workspace.
-COUNTER="${MUTATION_SHARD_COUNTER:-}"
-
-# The Go dry-run listing, overridable because the real listing costs a module-wide coverage run.
-GO_DRYRUN_FILE="${MUTATION_GO_DRYRUN_FILE:-}"
-
-# The web mutant counter, overridable so tests can state a count; the real one instruments only.
-WEB_COUNTER="${MUTATION_WEB_COUNTER:-$SCRIPT_DIR/mutation-web-count.sh}"
+# The web mutant counter instruments the suite and runs no test.
+WEB_COUNTER="$SCRIPT_DIR/mutation-web-count.sh"
 
 over=0
 
 count_shard() {
   local shard="$1"
   local -a args
-  if [ -n "$COUNTER" ]; then
-    "$COUNTER" "$shard"
-    return
-  fi
   mapfile -t args < <(mutation_rust_shard_args "$shard") || return 1
   (cd "$SCRIPT_DIR/../agent" && cargo mutants "${args[@]}" --list 2>/dev/null | wc -l)
 }
@@ -62,10 +52,6 @@ done
 # gremlins reports a mutant as RUNNABLE only where coverage reaches it, so one module-wide dry-run
 # listing sizes every shard, bucketed by the file each line names.
 go_dryrun() {
-  if [ -n "$GO_DRYRUN_FILE" ]; then
-    cat "$GO_DRYRUN_FILE"
-    return
-  fi
   (cd "$SCRIPT_DIR/../server" && GOFLAGS=-count=1 gremlins unleash . --dry-run 2>/dev/null)
 }
 

@@ -3,8 +3,8 @@
 
 set -euo pipefail
 
-ROOT="${SHELL_POLICY_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-MANIFEST="${SHELL_POLICY_MANIFEST:-$ROOT/.claude/shell-policy.exceptions}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$ROOT/.claude/shell-policy.exceptions"
 ERRORS=0
 
 declare -A CLASS_BY_PATH=()

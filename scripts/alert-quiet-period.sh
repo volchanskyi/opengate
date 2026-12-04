@@ -3,15 +3,12 @@
 # Each call ends the quiet period one claim's duration from now, and each holder owns one silence.
 # Environment:
 #   ALERT_QUIET_SECONDS  how long the quiet period lasts from this call (required)
-#   ALERT_QUIET_KUBECTL  the kubectl to run; the tests pass a stand-in
 #
 # Usage:
 #   ALERT_QUIET_SECONDS=2700 scripts/alert-quiet-period.sh open "load-test-1234-1"
 #   ALERT_QUIET_SECONDS=2700 scripts/alert-quiet-period.sh extend "load-test-1234-1"
 #   ALERT_QUIET_SECONDS=2700 scripts/alert-quiet-period.sh close "load-test-1234-1"
 set -euo pipefail
-
-KUBECTL="${ALERT_QUIET_KUBECTL:-kubectl}"
 
 # shellcheck source=lib/kubectl-retry.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/kubectl-retry.sh"
@@ -47,11 +44,11 @@ grafana() {
   local method="$1" path="$2" out err_file status=0 reason
   err_file="$(mktemp)"
   if [ "$method" = POST ]; then
-    out="$(KUBECTL_RETRY_BIN="$KUBECTL" kubectl_retry --unstarted --stdin \
+    out="$(kubectl_retry --unstarted --stdin \
       -n "$GRAFANA_NAMESPACE" exec -i "$GRAFANA_WORKLOAD" -- \
       sh -c "$IN_POD_REQUEST" "$SILENCES_API" "$method" "$path" 2>"$err_file")" || status=$?
   else
-    out="$(KUBECTL_RETRY_BIN="$KUBECTL" kubectl_retry --unstarted \
+    out="$(kubectl_retry --unstarted \
       -n "$GRAFANA_NAMESPACE" exec -i "$GRAFANA_WORKLOAD" -- \
       sh -c "$IN_POD_REQUEST" "$SILENCES_API" "$method" "$path" 2>"$err_file")" || status=$?
   fi

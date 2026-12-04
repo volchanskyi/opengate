@@ -116,8 +116,5 @@ governs everything else, and which version changes any dependency takes.
 
 ## What deliberately floats
 
-- Rust `stable`, Rust `nightly`, and Node's major are asked of CI as channels.
-  They are held level by
-  [`toolchain-parity.sh`](../../scripts/lib/toolchain-parity.sh) refusing a
-  machine that has fallen behind what CI would resolve today.
-- Go is pinned exactly by `server/go.mod`, and every workflow is held to that.
+- The language toolchains:
+  [`tooling.md`](tooling.md#local-toolchains-track-the-ones-ci-resolves).

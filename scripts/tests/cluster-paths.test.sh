@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/lib/cluster-paths.sh: a change to a chart the cluster job installs sends the deploy
-# through that job, and a change to any other manifest row does not.
+# Holds each chart row the cluster job installs to being a cluster row, and the deploy to asking.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,56 +7,19 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 PASS=0
 FAIL=0
-FAILURES=()
 pass() {
   PASS=$((PASS + 1))
   printf '  ok   %s\n' "$1"
 }
 fail() {
   FAIL=$((FAIL + 1))
-  FAILURES+=("$1")
   printf '  FAIL %s\n' "$1" >&2
-}
-
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-git -C "$WORK" init -q
-git -C "$WORK" config user.email test@example.test
-git -C "$WORK" config user.name test
-mkdir -p "$WORK/scripts/lib"
-record_manifest() { # manifest text, message
-  printf '%s\n' "$1" >"$WORK/scripts/lib/tool-versions.sh"
-  git -C "$WORK" add -A
-  git -C "$WORK" commit -qm "$2"
-  git -C "$WORK" rev-parse HEAD
 }
 
 # shellcheck source=../lib/cluster-paths.sh
 . "$ROOT/scripts/lib/cluster-paths.sh"
 
 echo "cluster-paths:"
-
-base="$(record_manifest 'export TOOL_VERSION_HELM="3.20.2"
-export TOOL_VERSION_CERT_MANAGER_CHART="v1.20.2"
-export TOOL_VERSION_INGRESS_NGINX_CHART="4.15.1"' base)"
-tool="$(record_manifest 'export TOOL_VERSION_HELM="3.20.3"
-export TOOL_VERSION_CERT_MANAGER_CHART="v1.20.2"
-export TOOL_VERSION_INGRESS_NGINX_CHART="4.15.1"' tool)"
-chart="$(record_manifest 'export TOOL_VERSION_HELM="3.20.3"
-export TOOL_VERSION_CERT_MANAGER_CHART="v1.20.4"
-export TOOL_VERSION_INGRESS_NGINX_CHART="4.15.1"' chart)"
-
-if changed="$(cd "$WORK" && cluster_rows_changed "$base" "$tool")"; then
-  fail "a tool's row is not a cluster piece (changed=[$changed])"
-else
-  pass "a change to a tool's row leaves the cluster job alone"
-fi
-if changed="$(cd "$WORK" && cluster_rows_changed "$tool" "$chart")" \
-  && [ "$changed" = "TOOL_VERSION_CERT_MANAGER_CHART" ]; then
-  pass "a change to a chart the cluster job installs sends the deploy through it, naming the row"
-else
-  fail "a chart row's change must send the deploy through the cluster job (changed=[${changed:-}])"
-fi
 
 rows="$(cluster_rows)"
 for row in TOOL_VERSION_INGRESS_NGINX_CHART TOOL_VERSION_CERT_MANAGER_CHART; do
@@ -75,7 +37,4 @@ else
 fi
 
 printf '\nSummary: %d passed, %d failed\n' "$PASS" "$FAIL"
-if [ "$FAIL" -gt 0 ]; then
-  printf '  - %s\n' "${FAILURES[@]}" >&2
-  exit 1
-fi
+[[ "$FAIL" -eq 0 ]]

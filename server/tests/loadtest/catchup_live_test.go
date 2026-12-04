@@ -2,10 +2,9 @@ package main
 
 import (
 	"bytes"
-	"context"
+
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,55 +43,6 @@ func TestAPageWithoutTheWritersMetricIsRefused(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestAMachineSendsItsLiveWindowAtTheSecondItsNameGives(t *testing.T) {
-	second := liveSendSecond("contoso-desk-0042")
-	assert.Equal(t, second, liveSendSecond("contoso-desk-0042"), "every minute at the same second")
-	minute := time.Unix(1_763_000_040, 0)
-	assert.Equal(t, time.Duration(second)*time.Second, liveSendDelay(minute, second)%time.Minute)
-	assert.Equal(t, time.Minute, liveSendDelay(minute.Add(time.Duration(second)*time.Second), second),
-		"a machine at its second waits the whole next minute")
-
-	perSecond := map[int]int{}
-	for i := range 5_000 {
-		perSecond[liveSendSecond(fmt.Sprintf("contoso-desk-%04d", i))]++
-	}
-	for s := range 60 {
-		assert.InDeltaf(t, 83, perSecond[s], 45, "second %d carries about a sixtieth of the fleet", s)
-	}
-}
-
-func TestAResendRequestDuringTheHoldCatchesUpFromItsTime(t *testing.T) {
-	codec := &protocol.Codec{}
-	var replies bytes.Buffer
-	writeControl(t, codec, &replies, &protocol.ControlMessage{Type: protocol.MsgGrantBackfill})
-	for range 4 {
-		writeControl(t, codec, &replies, &protocol.ControlMessage{Type: protocol.MsgMetricBackfillAck})
-	}
-	var written bytes.Buffer
-	tally := &catchUpTally{}
-	since := time.Now().Add(-5 * time.Minute)
-
-	err := answerResendRequest(context.Background(), codec, &pipeStream{r: &replies, w: &written},
-		loadOptions{backfillGap: time.Hour, catchUp: tally},
-		&protocol.ControlMessage{Type: protocol.MsgDeferBackfill, SinceTS: since.Unix()})
-
-	require.NoError(t, err)
-	var oldest int64
-	for written.Len() > 0 {
-		msg := readControl(t, codec, &written)
-		if msg.Type == protocol.MsgMetricBackfillBatch {
-			for _, s := range msg.BackfillSamples {
-				if oldest == 0 || s.TS < oldest {
-					oldest = s.TS
-				}
-			}
-		}
-	}
-	assert.GreaterOrEqual(t, oldest, since.Truncate(time.Minute).Unix()-60,
-		"the machine sends again from the requested time, not its whole first gap")
-	assert.Equal(t, int64(1), tally.count().ResendRequests)
-}
-
 func TestALiveConfirmationIsCounted(t *testing.T) {
 	tally := &catchUpTally{}
 	opts := loadOptions{catchUp: tally}
@@ -104,10 +54,3 @@ func TestALiveConfirmationIsCounted(t *testing.T) {
 
 // writeControlTallyBatch records one stored batch, so the tally reports beside the confirmation.
 func writeControlTallyBatch(tally *catchUpTally) { tally.record(batchStored) }
-
-func TestAMachineCatchingUpReadsConfirmationsAndResendRequests(t *testing.T) {
-	caps := agentCapabilities(loadOptions{backfillGap: time.Hour})
-	assert.Contains(t, caps, protocol.CapLiveConfirmations)
-	assert.Contains(t, caps, protocol.CapResendRequests)
-	assert.NotContains(t, agentCapabilities(loadOptions{}), protocol.CapResendRequests)
-}

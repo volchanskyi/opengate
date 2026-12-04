@@ -2,7 +2,6 @@ package agentapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -269,8 +268,23 @@ func waitForAddr(ch <-chan string, wait time.Duration) (string, bool) {
 	}
 }
 
-// ListenAndServe starts the QUIC listener and blocks until ctx is cancelled.
+// ListenAndServe opens the machine port at addr and serves it until ctx is cancelled.
 func (s *AgentServer) ListenAndServe(ctx context.Context, addr string) error {
+	udpAddr, err := net.ResolveUDPAddr("udp", addr)
+	if err != nil {
+		return fmt.Errorf("resolve addr: %w", err)
+	}
+	udpConn, err := net.ListenUDP("udp", udpAddr)
+	if err != nil {
+		return fmt.Errorf("listen udp: %w", err)
+	}
+	// quic-go leaves a port it was handed open, so the opener closes it.
+	defer func() { _ = udpConn.Close() }()
+	return s.serve(ctx, udpConn)
+}
+
+// serve takes machines in over port until ctx is cancelled, and fails once port does.
+func (s *AgentServer) serve(ctx context.Context, port net.PacketConn) error {
 	var extraDNS []string
 	if s.quicHost != "" {
 		extraDNS = append(extraDNS, s.quicHost)
@@ -282,16 +296,7 @@ func (s *AgentServer) ListenAndServe(ctx context.Context, addr string) error {
 
 	quicCfg := machineQUICConfig(s.receive)
 
-	udpAddr, err := net.ResolveUDPAddr("udp", addr)
-	if err != nil {
-		return fmt.Errorf("resolve addr: %w", err)
-	}
-	udpConn, err := net.ListenUDP("udp", udpAddr)
-	if err != nil {
-		return fmt.Errorf("listen udp: %w", err)
-	}
-
-	tr := &quic.Transport{Conn: udpConn}
+	tr := &quic.Transport{Conn: port}
 	defer tr.Close()
 
 	listener, err := tr.Listen(tlsCfg, quicCfg)
@@ -318,14 +323,34 @@ func (s *AgentServer) ListenAndServe(ctx context.Context, addr string) error {
 
 	s.logger.Info("agent QUIC server listening", "addr", actualAddr)
 
+	errs := make([]error, machineTakersWaiting)
+	var takers sync.WaitGroup
+	for i := range errs {
+		takers.Go(func() { errs[i] = s.takeMachines(ctx, listener) })
+	}
+	takers.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return fmt.Errorf("take machines: %w", err)
+		}
+	}
+	return nil
+}
+
+// machineTakersWaiting is how many tasks wait in Accept: quic-go hands a finished connection to a
+// waiting task before using its 32 places, so 96 are taken in while every task is held back.
+const machineTakersWaiting = 64
+
+// takeMachines hands each connected machine to a goroutine of its own until ctx ends; quic-go's
+// Accept fails otherwise only once the listener has closed, so any other error ends it.
+func (s *AgentServer) takeMachines(ctx context.Context, listener *quic.Listener) error {
 	for {
 		conn, err := listener.Accept(ctx)
 		if err != nil {
-			if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+			if ctx.Err() != nil {
 				return nil
 			}
-			s.logger.Error("accept error", "error", err)
-			continue
+			return err
 		}
 
 		s.receive.watch(conn)
