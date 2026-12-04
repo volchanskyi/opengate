@@ -150,10 +150,8 @@ Verify each claim against:
 - [`sonar-project.properties`](../../../sonar-project.properties)
 - SonarCloud project settings (Quality Gate tab)
 
-Historical drift: SARIF upload to GitHub Code Scanning was removed in
-commit 9236826 but wiki text mentioning it persisted for weeks. Grep for
-`sarif` and `code scanning` and verify the scan action actually produces
-SARIF output.
+Wiki text can name an upload the workflows do not make. Grep for `sarif` and
+`code scanning` and verify the scan action actually produces SARIF output.
 
 ### 1h. Wire protocol constants
 

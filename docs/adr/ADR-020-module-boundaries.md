@@ -54,8 +54,7 @@ resolve escapes every policy, and
 [`eslint-boundaries.test.sh`](../../scripts/tests/eslint-boundaries.test.sh)
 lints a probe import for each allowed and refused pair of layers — a feature's own
 file, another feature's index and another feature's internals among them.
-[`depcruise-check.sh`](../../scripts/depcruise-check.sh), run by the gauntlet
-and CI alike, fails on any error the dependency check reports as well as on
+[`depcruise-check.sh`](../../scripts/depcruise-check.sh), run by CI, fails on any error the dependency check reports as well as on
 warnings past its snapshot.
 
 **What decides whether something leaves the process** is how intrusively it

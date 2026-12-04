@@ -18,7 +18,7 @@
 **Enforced by:**
 [`pretooluse-plan-ready-guard.sh`](../hooks/pretooluse-plan-ready-guard.sh) and a second model, a
 `prompt` hook on `Write` in [`settings.json`](../settings.json). **No bypass.** Why:
-[ADR-080](../../docs/adr/ADR-080-documentation.md).
+[below](#why).
 
 - The first line under a plan's title is its status, then the reason after a full stop:
   `Status: draft`, `active`, `parked` or `blocked`.
@@ -115,6 +115,12 @@ never written without the user's say-so.
 - Numbers are never reused. Gaps are expected.
 - A minor fix or patch does not get an ADR. It belongs in the ADR whose decision
   it refines, or nowhere.
+- An ADR records a decision about the product, the infrastructure it runs on, or
+  CI/CD. Developer workflow — the session review, hooks, the gauntlet, the
+  commit's records, plans, decision questions, and the rules and skills behind
+  them — is never written into an existing ADR or a new one. Its why lives in its
+  rule file. [`adr-scope.test.sh`](../../scripts/tests/adr-scope.test.sh) (the
+  shell tests, in the gauntlet and CI) fails an ADR naming one of those steps.
 
 When recording a new decision:
 
@@ -128,3 +134,15 @@ When recording a new decision:
 - Enforced by [`pretooluse-write-guard.sh`](../hooks/pretooluse-write-guard.sh)
   and by [`scripts/check-doc-links`](../../scripts/check-doc-links/), which
   scans `docs/**` and `.claude/**` minus `.claude/plans/**`.
+
+## Why
+
+- Each commit costs a full gauntlet run and a CI run, so a fix found along the way rides the active
+  plan's next commit, and a plan starts only once no question to Ivan is left in it.
+- A plan set active with nothing open is the Definition of Ready Microsoft, GitLab and Scrum teams
+  agree before work starts, and stricter than Rust's RFCs, which list the points left to settle
+  during the work.
+- A fix riding the active plan's next commit is the release train Firefox runs, and the grouping
+  Dependabot gives this project's updates; the fast lane is Firefox's uplift.
+- A second model reads the whole plan for a choice left unmade or a step that does not say what to
+  do, so an active plan is rewritten whole. Its answers vary from run to run, so it carries no test.

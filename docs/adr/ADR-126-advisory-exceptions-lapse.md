@@ -32,8 +32,7 @@ commit, and nothing in the repository could change its answer.
   dependency the repository declares and refuses the commit while an advisory of
   any severity has a fix in a patch release of the line in use, as
   [`tool-versions.md`](../../.claude/rules/tool-versions.md) defines one. It is
-  the gauntlet's first check after the prerequisites, and a step of CI's
-  security-audit job.
+  a step of CI's security-audit job.
 - Each finding gets one of three answers. A patch fixes it, and the commit is
   refused with the move that takes the fix. Only a newer minor or major fixes
   it, and it is listed for Ivan, or refused when it is serious, below. No release fixes it, and it passes.
@@ -53,8 +52,8 @@ commit, and nothing in the repository could change its answer.
 - An image's package list is read once per digest and cached, so a run judges
   it against the day's database without downloading its layers. CI keeps the
   cache and reads its save back.
-- [`npm-audit.sh`](../../scripts/npm-audit.sh) is the only npm audit. The
-  gauntlet and CI's security-audit job run it once per lockfile directory. It
+- [`npm-audit.sh`](../../scripts/npm-audit.sh) is the only npm audit. CI's
+  security-audit job runs it once per lockfile directory. It
   fails on any high or critical advisory that
   [`npm-audit-exceptions.json`](../../scripts/lib/npm-audit-exceptions.json)
   does not name for that directory.
@@ -73,8 +72,8 @@ commit, and nothing in the repository could change its answer.
   reports a finding runs once.
 - **A serious hole is refused at every stage, whatever line fixes it.** A high or
   critical advisory in what the server image ships, fixed only in a newer minor
-  or major, is refused by the dependency check, by the scan of the image the
-  gauntlet's browser tests run, by CI's `image-scan` job and by the image build
+  or major, is refused by the dependency check, by CI's `image-scan` job and by
+  the image build
   before any tag names the image, until Ivan takes the release or a dated entry
   in [`vulnerability-exceptions.json`](../../scripts/lib/vulnerability-exceptions.json)
   names it. The Go database carries no severity, so the dependency check reads it
@@ -103,5 +102,5 @@ commit, and nothing in the repository could change its answer.
   tolerable and until when, in a change reviewed like any other.
 - Every other advisory in the same directory still blocks, including a second
   one against the same package.
-- On the review date the gauntlet and CI fail until the entry is renewed with a
-  fresh reason or removed.
+- On the review date CI fails until the entry is renewed with a fresh reason or
+  removed.

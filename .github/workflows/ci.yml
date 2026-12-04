@@ -828,6 +828,10 @@ jobs:
         working-directory: web
         run: npm ci
 
+      # The pen-test rules' test among the shell tests holds each rule to its samples.
+      - name: Install pinned Semgrep
+        run: bash scripts/install-semgrep.sh
+
       # Runs after helm because the behavioural tests read what the charts render.
       - name: Run shell behavioural tests
         run: make shell-test

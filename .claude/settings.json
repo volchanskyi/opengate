@@ -238,7 +238,7 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-start-nightly.sh",
-            "timeout": 8
+            "timeout": 30
           },
           {
             "type": "command",

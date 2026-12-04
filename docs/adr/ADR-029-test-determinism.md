@@ -29,8 +29,8 @@ than reading one off the host.
 **Generator-style tests always do real work** — write to a temporary directory
 and assert — and touch committed fixtures only under an explicit flag.
 
-**A hook refuses the markers at edit time**: Go's skip calls, the web runners'
-skip and focus forms, and Rust's ignore attribute. Focus markers are never
+**Skip and focus markers are refused**: Go's skip calls, the web runners' skip
+and focus forms, and Rust's ignore attribute. Focus markers are never
 committed, because they silence every other test.
 
 **A guard proves itself before it judges.** A test that sweeps the repository

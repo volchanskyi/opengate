@@ -21,7 +21,7 @@ MANDATORY RULES (enforced by .claude/hooks/, NO bypass):
   - TDD: write failing test BEFORE source code (tdd-gate, bash-source-write-guard, git-commit-guard backup)
   - Order: /refactor -> ./scripts/precommit-gauntlet.sh in the background (a full pass writes gauntlet.pass, good 1 h) -> commit; any edit after /refactor starts it over (refactor-gate.sh, git-commit-guard, git's own pre-commit)
   - The post-commit hook pushes only content both records name and writes the marker the push guard reads; never write .claude/.markers/ by hand (write-guard, bash-source-write-guard)
-  - Nightly review first: no file change or commit until every timed run has a written outcome (/nightly-review; write-guard, bash-source-write-guard, git-commit-guard)
+  - Nightly review first: no file change or commit until every timed run and every CI, image build and CD finding has a written outcome (/nightly-review; write-guard, bash-source-write-guard, git-commit-guard)
   - Every question to Ivan: a web search and a history search since his last message, then a second model reads the modal (question-research-guard, .claude/rules/decision-questions.md)
   - A plan is set active only with nothing open in it, and every commit message ends with a Plan: line (plan-ready-guard, git-commit-guard)
   - Plans live in /home/ivan/opengate/.claude/plans/, NOT ~/.claude/plans/ (write-guard)

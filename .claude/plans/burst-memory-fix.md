@@ -1,6 +1,6 @@
 # The burst's memory fix, and the minutes its inventories take
 
-Status: active. Commit 3c carries steps 18i to 18k and 18m to 18s: the 64 ready tasks, the load test's choices, the question layout, the rules in one place, no test for a hook, skill or script, and the harness test rule; every point is settled (Ivan, modals and messages, 2026-12-02 and 2026-12-03), and it lands through `/refactor` and the gauntlet. Commits 1 to 3b landed (c7be3be6, ee5c4233, 63cd4586, 0fd9d432), and step 19's ARM run writes the promise in commit 4.
+Status: active. Commit 3d carries step 18l with Config Lint's Semgrep install and the review hook's 30 s, step 18t, the ADRs stripped of developer workflow with the sweep that holds them and the live-state gate reading the rule and skill files, and the diagram checker's dompurify 3.5.1; every point is settled (Ivan, modals and messages, 2026-12-03), and it lands through `/refactor` and the gauntlet. Commits 1 to 3c landed (c7be3be6, ee5c4233, 63cd4586, 0fd9d432, d929c355), and step 19's ARM run writes the promise in commit 4.
 
 Split out of `catch-up-waits-for-sign-ins.md` as its step 1 (Ivan, modal, 2026-11-27), so a commit
 can name an active plan while that plan's later steps wait on readings. That plan's step 5, the
@@ -71,6 +71,11 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
   2026-11-28 and 2026-11-29 lost 2 machines each the same way. The workstation runs of step 17
   refused none, their register p95 28 s against the ARM run's 53.8 s. Step 18i found what holds
   the loop.
+- Commit 3c's CI run 47092474453 failed only on Config Lint's "Run shell behavioural tests":
+  `pentest-review.test.sh` fails where Semgrep is missing, since 3c turned its skip into a
+  failure, and Config Lint never installed Semgrep, so CI had never run the test. The image build
+  and CD were skipped, so `dev` deployed nothing. The nightly review reads only timed runs, so it
+  did not list the failure; step 18l makes it read CI, the image build and CD.
 
 ## Decided (Ivan, modals and messages, 2026-11-27 to 2026-12-03)
 
@@ -339,6 +344,56 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
   scanners only"): the TDD gate reads them as neither source nor test, Sonar and the Go coverage
   floor read the server's test kits as test code beside `testutil`, and nightly mutation testing
   leaves them out. PMAT still grades their code.
+- **The Semgrep rule test stays, and Config Lint installs Semgrep** (Ivan, modals, 2026-12-03:
+  "do we really need this test?", then "Keep and install Semgrep", chosen over deleting the test
+  and over moving it to Semgrep's own test mode): `pentest-review.test.sh` holds each of the six
+  rules in `policy/semgrep/` to firing on its bad sample and staying silent on its good one; a
+  rule that stops matching makes the pen-test gate pass every commit, which reads as clean code.
+  Config Lint runs `bash scripts/install-semgrep.sh`, the Pen-Test Gate job's own install, before
+  its shell tests: about 21 s, measured from that job's install step in 47092474453. The test
+  takes 1.9 s. No new test.
+- **The review hook has 30 s, and a fetch cut short holds** (Ivan, modal, 2026-12-03: "Allow 30
+  seconds", chosen over reading the steps through each run's REST job list within 8 s): today's
+  fetch read 3.8 s and the GraphQL query with every job's steps 4.3 to 5.9 s for three runs,
+  against the session-start hook's 8 s, and a cancelled hook leaves the old due list, so an empty
+  one would lift the hold unseen. `settings.json` gives `session-start-nightly.sh` 30 s, and
+  `fetch` writes `unreachable` into `nightly.due` before its first GitHub call. With the three run
+  lists read at the same time the fetch reads 4.7 to 5.2 s with two such runs to read.
+- **The review's reading is written in its rule and skill alone** (Ivan, in the session,
+  2026-12-03: the sentence added to `CI-Pipeline.md` "doesn't make any sense" and "doesn't belong
+  there either"; ADR-123 "is also the wrong place", since "it has nothing to do with alert
+  delivery"; "it doesn't belong in adr since it is a developer workflow improvement and not a
+  product or infrastructure feature"): `CI-Pipeline.md` and ADR-123 stay as they are, and no ADR
+  is added.
+- **Developer workflow leaves the ADRs** (Ivan, in the session and a modal, 2026-12-03: "strip
+  other adrs from similar statements (developer workflow)", "adr 132 is under question", then
+  "Every local-only step", "Delete it, why to rule" and "Ride 3d"; and "developer workflow details
+  must never be added to existing ADRs or new ADRs in the future. They are not part of the product
+  or infrastructure the product runs on or CI/CD"): every ADR drops the session review, the
+  commit's records, write-time hooks, plans and questions, and every mention of the gauntlet or
+  the pre-commit run; a CI check stays described. ADR-132 is deleted with its index row, and each
+  removed why moves into its rule file. `plans-and-adrs.md` states the rule.
+- **A sweep holds the ADRs to it** (Ivan, modal, 2026-12-03: "A sweep over the ADRs", chosen over
+  rule text only): `scripts/tests/adr-scope.test.sh` fails an ADR paragraph naming the gauntlet,
+  the pre-commit run, a commit, push or write guard, the refactor gate or marker, the nightly
+  review, session start, `.claude/hooks/` or `.claude/skills/`, Claude Code or `AskUserQuestion`.
+  Workflow text reached the ADRs in at least five commits since 2026-10-27 with nothing flagging
+  it, so the failure would otherwise pass unnoticed.
+- **The live-state gate reads the rule and skill files** (Ivan, in the session and a modal,
+  2026-12-03): Ivan pointed to a sentence of history in `test-value.md` that no check had caught,
+  then chose "Wider scope only", over also failing dates, commit hashes and run ids.
+  `scripts/tests/docs-live-state.test.sh` reads `.claude/rules/` and `.claude/skills/` beside
+  `docs/`, and skips `docs-live-state.md` and `code-comments.md`, which quote the refused phrases
+  as their subject. The rule's "Applies to" names the rule and skill files. No new test: the
+  existing gate reads 29 more files.
+- **The diagram checker takes dompurify 3.5.1** (Ivan, modal, 2026-12-03: "Take dompurify 3.5.0",
+  chosen over 3.4.18 alone), in commit 3d: 3d's gauntlet refused GHSA-qm7q-q8h9-jg8q (dompurify
+  3.4.17, medium, fixed from 3.4.18), and GHSA-hrxw-jjj6-2g2j, high, the same flaw in its template
+  cleaning, is fixed only from 3.5.0; both were published 2026-12-03. dompurify reaches
+  `tools/mermaid-validate` only through mermaid, which accepts any 3.x from 3.4.12, so the
+  checker's lockfile alone moves, to the 3.5 line's newest patch, 3.5.1. The diagram check reads
+  13 of 13 diagrams valid in 0.75 s, and the checker's audit finds nothing. No new test: the audit
+  fails a lockfile left on 3.4.
 
 ## Steps, each test first
 
@@ -644,23 +699,35 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
       (the profile server) of the server's share in step 18i; the session log shows nothing else
       ran during those walks. Why the probed runs read slower with the wait is not shown.
     - Done: these readings, and the modal to Ivan (2026-12-02), whose answer is in Decided.
-18l. The nightly review reads CI, the image build and CD (Decided), after 3c:
-    - `scripts/nightly-review.sh fetch` reads the REST run lists of `ci.yml` (pushes to dev),
-      `build-image.yml` and `cd.yml` beside its timed runs, then makes one `gh api graphql`
-      `nodes` call for each workflow's newest finished run not yet in `nightly.reviewed`, with each
-      job's name and conclusion, its steps and its annotations. A warning or error annotation, a
-      failed step in a job that passed, and a failed or cancelled job each give a due line naming
-      the run, the job and the finding; a notice gives none. `done` accepts a finding's line as it
-      accepts a run's, and records the three runs in `nightly.reviewed`.
-    - `.claude/rules/nightly-review.md` ("What is due"), `.claude/skills/nightly-review/SKILL.md`
-      (a step reading a finding: its job's log, the same job's earlier runs, what changed), ADR-123
-      (the review's decision, with the fetch's measured time) and
-      `docs/infrastructure/CI-Pipeline.md` where it names the review.
+18l. The nightly review reads CI, the image build and CD (Decided), in commit 3d:
+    - `scripts/nightly-review.sh fetch` writes `unreachable` into `nightly.due` before its first
+      GitHub call, then reads the timed runs as before.
+    - It reads the REST run lists `actions/workflows/<file>/runs` of `ci.yml` (branch `dev`,
+      event `push`), `build-image.yml` and `cd.yml` at the same time, the 10 newest of each, and
+      keeps each workflow's newest run whose status is `completed` and which `nightly.reviewed`
+      does not hold. The list's own `status=completed` filter missed run 47092474453 an hour after
+      it finished, so the script filters for itself.
+    - It makes one `gh api graphql` `nodes` call over those runs' `node_id`s, reading each check
+      run's id, name and conclusion, its steps' names and conclusions, and its annotations' levels
+      and messages. Each finding gives a due line: a job that failed, timed out, could not start or
+      was cancelled; a failed step in a job that passed; a warning or failure annotation. A notice
+      gives none. The line is `<run id>.<job id>.<n> <workflow file> <kind> <job name>: <text>`,
+      its text on one line and cut at 160 characters.
+    - `done` accepts a finding's line as it accepts a run's, its first word answered, and records
+      `<run id> <workflow file>` once for each run its findings came from.
+    - `.claude/settings.json`: `session-start-nightly.sh`'s `timeout` is 30.
+    - `.github/workflows/ci.yml`: Config Lint runs `bash scripts/install-semgrep.sh` in a step of
+      its own before "Run shell behavioural tests".
+    - `.claude/rules/nightly-review.md` ("What is due", its title, the review's first rule and a
+      "Why" section), `.claude/skills/nightly-review/SKILL.md` (a step reading a finding: its job's
+      log, the same job's earlier runs, what changed), CLAUDE.md's row, and the hold's and the
+      session-start hooks' wording. No ADR and no page under `docs/` (Decided).
     - No new test: the script is proven by its run at every session start, under the rule of
       step 18r.
     - Done: `nightly-review.sh fetch` on dev lists the newest CI run's Rust Tests warning as a due
-      line, or lists nothing for that run once the warning is gone, and the session-start fetch's
-      time is written into ADR-123.
+      line, or lists nothing for that run once the warning is gone; `done` records it; a fetch
+      cut short leaves `unreachable`; actionlint passes on `ci.yml`, `settings.json` parses, and
+      3d's CI run passes Config Lint.
 18m. Sixty-four tasks stand ready to take connected machines in (Decided):
     - `server/internal/agentapi/server.go`: `machineTakersWaiting = 64`, commented with why;
       `serve` starts that many `takeMachines` tasks through a `sync.WaitGroup`, each running
@@ -756,6 +823,28 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
       passes; the harness packages' tests pass with vet and staticcheck clean;
       `mutation-workflow.test.sh` and the coverage exclusion guard pass; and every new or changed
       Python file grades 80 or more on PMAT.
+18t. Developer workflow leaves the ADRs (Decided), in commit 3d:
+    - ADR-123 loses "Reading the runs" and its index clause; ADR-080 loses "How a decision is
+      reached before work starts", its model-check consequence and its index clause; ADR-098,
+      ADR-125, ADR-012, ADR-019, ADR-020, ADR-027, ADR-029, ADR-088, ADR-091 and ADR-126 lose
+      their gauntlet, pre-commit, write-time hook and local-scan text, their CI checks kept.
+    - ADR-132 and its `decisions.md` row are deleted; `phases.md`'s "Commit and session checks"
+      row links the four rule files in place of the three ADRs; `CI-Pipeline.md` drops its
+      ADR-123 link beside the review.
+    - The whys move into the rules: `refactor.md`, `nightly-review.md`, `decision-questions.md`,
+      `plans-and-adrs.md` and `sonarcloud.md` each gain a "Why" section their header links;
+      `coverage-exclusions.md` names the fourth exclusion list; `test-value.md` takes the write
+      guard's measurement.
+    - `plans-and-adrs.md`'s ADR section states the rule and names `adr-scope.test.sh`, which is
+      executable and listed in CLAUDE.md's row for the rule.
+    - The live-state gate (Decided): `scripts/tests/docs-live-state.test.sh` also reads
+      `.claude/rules/` and `.claude/skills/`, skipping `docs-live-state.md` and
+      `code-comments.md`; `docs-live-state.md`'s "Applies to" and Exceptions, ADR-080's sentence
+      on the gate's scope, and the lines of the `wiki-audit` and `backend-audit` skills the gate
+      refused follow.
+    - Done: `adr-scope.test.sh` passes on the stripped ADRs and finds 6 lines in `HEAD`'s ADR-123;
+      `docs-live-state` passes over 60 files, 29 of them rules and skills; `check-doc-links`,
+      `state-index-density` and `check-comments` pass.
 19. The promise, by a fixed rule that leaves nothing to pick: a hand-run of `perf-shapes.yml` on
     commit 3c, its ARM burst leg read by job and step; `burst.yaml`'s `inventory_all_seconds`
     limit becomes that run's `inventory_stored_all_seconds` rounded up to the next whole minute,
@@ -771,13 +860,16 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
    HTTPS-only downloads and the agent's `ed25519-dalek` 3.0.0.
 3. 63cd4586 — steps 14, 14b, 14c and 15-18, with React Router 8.5.3 and cross-spawn 7.1.2.
 3b. 0fd9d432 — steps 18b to 18h and the diagram checker's ws 8.23.1.
-3c. Steps 18i to 18k and 18m to 18s: the 64 ready tasks in `server.go`, the port passed in and
-    closed on stop, the exit in `main.go`, the three port tests and the covering check, ADR-131 and
-    its decisions row; the load test's choices; the question rule's simplest solution and its
-    layout; the rules in one place and the session-start clean; no test for a hook, skill or
-    script; the harness test rule and the scanners; the draft `load-test-one-size.md` removed,
-    folded into this plan; and this plan.
-3d. Step 18l, after 3c: the nightly review reading CI, the image build and CD.
+3c. d929c355 — steps 18i to 18k and 18m to 18s: the 64 ready tasks in `server.go`, the port
+    passed in and closed on stop, the exit in `main.go`, the three port tests and the covering
+    check, ADR-131 and its decisions row; the load test's choices; the question rule's simplest
+    solution and its layout; the rules in one place and the session-start clean; no test for a
+    hook, skill or script; the harness test rule and the scanners; the draft
+    `load-test-one-size.md` removed, folded into this plan; and this plan.
+3d. Steps 18l and 18t: the nightly review reading CI, the image build and CD, the review hook's
+    30 s, Config Lint's Semgrep install, the ADRs stripped of developer workflow with their sweep,
+    and the live-state gate over the rule and skill files; the diagram checker's dompurify 3.5.1;
+    with this plan.
 4. Step 19, removing this plan, with its `phases.md` row.
 
 ## Done when
@@ -788,4 +880,7 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
 - Every leg holding the live row reads a share, from the machines or the server.
 - A night the network drill does not start or finish sends its alert.
 - An agent restarted with an unchanged list sends no list.
+- The nightly review lists what CI, the image build and CD found, and `dev`'s CI passes.
+- No ADR names a developer-workflow step, and the sweep holds it.
+- No rule or skill file narrates what changed, and the live-state gate holds the phrases it knows.
 - This plan is deleted in the commit landing step 19, with its `phases.md` row.

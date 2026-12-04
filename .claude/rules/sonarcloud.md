@@ -14,8 +14,7 @@ commit.
   [`sonar-coverage-guard.sh`](../../scripts/sonar-coverage-guard.sh),
   [`check-duplication`](../../scripts/check-duplication/) and
   [`sonar-rating-guard.sh`](../../scripts/sonar-rating-guard.sh). A commit they refuse is
-  refused whatever the scan reported. Why a local scan needs them:
-  [ADR-012](../../docs/adr/ADR-012-sonarcloud-gate.md).
+  refused whatever the scan reported. Why a local scan needs them: [below](#why).
 - A local `main` behind `origin/main` is refused before the scan; run
   `git fetch origin main:main`.
 - `make sonar-quick` is for ad-hoc probing only. The gauntlet does not use it,
@@ -56,3 +55,29 @@ new Go DB file:
   the existing fixes in `sqlite.go` and `postgres.go`.
 - The write-guard hook blocks any `Write`/`Edit`/`MultiEdit` whose new content
   contains the banned suppression strings.
+
+## Why
+
+- SonarCloud raises issues only on committed content, so `make sonar` scans a snapshot commit of
+  the work tree, sitting on `HEAD`, and brings the scan's kept report back.
+- Every `new_*` gate condition is scoped by git blame, so each guard reads a measure computed from
+  file content instead. The coverage guard stands in for `new_coverage`, held off the 80.0
+  boundary by a buffer, plus every line the diff touched. `check-duplication` stands in for
+  `new_duplicated_lines_density`, widened to every production file. The rating guard stands in for
+  the reliability, security and hotspot conditions, per changed file.
+- The coverage guard asks SonarCloud for the per-line hits it computed and falls back to the
+  reports the scan uploaded; neither answering is a refusal. Those hits count only where
+  SonarCloud's copy of a file is the working tree's, since the branch holds whichever analysis
+  finished last.
+- A branch that has just left `main` holds file-level data only where it changed a file, so the
+  guard reads the coverage it uploaded rather than the previous commit's.
+- Three silences look alike to the coverage guard. A file the analysis never indexes, or one the
+  coverage exclusions name, has no figure by design, and the guard takes both lists from the
+  analysis's own configuration. A file with no executable line gets no record from `llvm-cov`
+  while its crate's other files do, so it has nothing to execute. A report that names nothing is
+  the measurement going missing, and it refuses.
+- The rating guard fails on a bug, vulnerability or unreviewed hotspot on changed main code; a
+  finding on an untouched file fails nothing.
+- `dev` is a short-lived branch on SonarCloud, so its new code is everything since the merge base
+  with `main`, found by name as the local `refs/heads/main`. A local `main` behind `origin/main`
+  would make a red scan describe a stale reference, so the scan refuses it.

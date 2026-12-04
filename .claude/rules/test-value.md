@@ -140,7 +140,8 @@ Under `scripts/`, `deploy/`, `.github/`, `.claude/` and `load/`:
    here-document on the run itself.
 
 Lines already in the file are left alone, so a kept check keeps its lines. The
-guard has no test of its own.
+guard has no test of its own. A test that hands a script only arguments, or runs
+a workflow step's text, is left to the reviewer.
 
 In the Go harness folders of [`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh):
 

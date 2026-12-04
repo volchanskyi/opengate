@@ -4,7 +4,7 @@
 [`.claude/hooks/pretooluse-question-research-guard.sh`](../hooks/pretooluse-question-research-guard.sh)
 (the two searches) and a second model, a `prompt` hook on `AskUserQuestion` in
 [`settings.json`](../settings.json) (what the question carries). **No bypass.** Why:
-[ADR-080](../../docs/adr/ADR-080-documentation.md).
+[below](#why).
 
 Companion to [`plans-and-adrs.md`](plans-and-adrs.md), which holds a plan to nothing open before
 it is set active. This governs every question put to Ivan.
@@ -90,3 +90,16 @@ it is set active. This governs every question put to Ivan.
 - The second model reads the modal before it opens and refuses one breaking the rules above; its
   reason comes back to the session, which mends the modal and asks again. It answers a refusal when
   it receives no modal text.
+
+## Why
+
+- A question whose options skip the research, give the research's own cost in place of the code's
+  speed and upkeep, name a product without saying what it is, or lean on terms of art cannot be
+  answered from the modal. A note to the session does not hold that, so two checks do.
+- The searches count only since Ivan's last typed message, the way a reviewed pull request's
+  approval counts only for the code it saw.
+- The second check is a model, since plain words, an explained product and an option's full
+  account are judgments; Claude Code's hooks guide suggests a model-run check for such calls. Each
+  option's good and bad is the form MADR's "good, because / bad, because" gives every option.
+- A model's answers vary from run to run, so the check carries no test: a wrong refusal shows at
+  once on the next question, and a wrong pass is no worse than no check.
