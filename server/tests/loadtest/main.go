@@ -82,7 +82,7 @@ func run() int {
 	agents := flag.Int("agents", 100, "number of concurrent agents")
 	addr := flag.String("addr", "127.0.0.1:9090", "QUIC server address")
 	tenantFlag := flag.Int("tenants", 1, "number of tenant cohorts to spread agents across")
-	defaultTelemetry := flag.Bool("default-telemetry", false, "emit the default telemetry shape (health summary + host metric window + process report) per agent")
+	defaultTelemetry := flag.Bool("default-telemetry", false, "emit the default telemetry shape (health summary + host metric window) per agent at sign-in; a walk with -live-every sends the health summary alone")
 	telemetryCycles := flag.Int("telemetry-cycles", 1, "default-telemetry emission cycles per agent")
 	metricWindows := flag.Int("metric-windows", 0, "extra host-metric windows each agent emits after register")
 	answerLogPulls := flag.Bool("answer-log-pulls", false, "answer one on-demand raw-log pull per agent")

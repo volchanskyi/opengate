@@ -50,18 +50,24 @@ func defaultTelemetryFrames(ts int64) []*protocol.ControlMessage {
 	}
 }
 
+// signInTelemetryFrames returns the health summary alone when the walk sends live minutes, since
+// the server's ten-second floor drops a live minute following a host metric window that closely.
+func signInTelemetryFrames(ts int64, opts loadOptions) []*protocol.ControlMessage {
+	if opts.liveEvery > 0 {
+		return []*protocol.ControlMessage{buildHealthSummary(ts)}
+	}
+	return defaultTelemetryFrames(ts)
+}
+
 // emitDefaultTelemetry emits the default telemetry shape for opts.telemetryCycles cycles,
-// at least one when enabled.
+// at least one when enabled; a walk with live minutes sends the health summary alone.
 func emitDefaultTelemetry(codec *protocol.Codec, w io.Writer, opts loadOptions) error {
 	if !opts.defaultTelemetry {
 		return nil
 	}
-	cycles := opts.telemetryCycles
-	if cycles < 1 {
-		cycles = 1
-	}
+	cycles := max(opts.telemetryCycles, 1)
 	for c := 0; c < cycles; c++ {
-		for _, frame := range defaultTelemetryFrames(time.Now().Unix()) {
+		for _, frame := range signInTelemetryFrames(time.Now().Unix(), opts) {
 			payload, err := codec.EncodeControl(frame)
 			if err != nil {
 				return fmt.Errorf("encode %s: %w", frame.Type, err)

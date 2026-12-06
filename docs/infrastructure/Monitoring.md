@@ -352,7 +352,9 @@ watched on the dashboard below.
 The load driver is the QUIC agent load harness
 ([`server/tests/loadtest`](../../server/tests/loadtest)). Beyond raw connect/register
 timing it can drive the **default telemetry shape** per agent (`-default-telemetry`:
-a health summary and a host metric window), spread
+a health summary and a host metric window at sign-in, or the health summary alone where
+`-live-every` sends live minutes, so the server's floor between one machine's metric windows
+refuses none of them), spread
 agents across tenant cohorts (`-tenants`), and run a **fleet-wide reconnect storm**
 (`-backfill-batches`, or `-backfill-gap` for a gap of a given length) in which a
 cohort returns at once with offline backlogs and drains one answered batch at a

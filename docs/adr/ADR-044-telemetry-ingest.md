@@ -168,6 +168,15 @@ rebuilt for each count, on 2026-11-30:
 Every count kept live readings on time, so four places, the fastest, is the count;
 eight stored more slowly than four.
 
+**A fleet's inventories are stored within seventeen minutes.** The promise is the pace
+measured on production's chip, written down by one rule: the ARM burst leg of
+`perf-shapes.yml` run 47093016985 stored its last of 4,000 inventories at 960.0 s, through
+the COPY store and four places, with the server at production's limits, and the limit is
+that time rounded up to the next whole minute, 1,020 s
+([`burst.yaml`](../../load/profiles/burst.yaml)). It blocks the night. An MSP's 4,000
+machines back from a release restart each send a changed software list, and every list is
+in the store before the seventeenth minute ends.
+
 **Erasure wins over a write in flight.** A write is registered, then its machine
 checked against the deny-list, just before the request goes out; the erasure job
 writes the deny-list entry, then waits for every write registered before it, and

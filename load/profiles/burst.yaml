@@ -84,7 +84,7 @@ gates:
     blocking: true
   - series: k6/journeys/log-page
     metric: requests
-    min: 30
+    min: 28
     blocking: true
   - series: k6/journeys/log-page
     metric: error_rate
@@ -111,11 +111,11 @@ gates:
     metric: inventory_stored
     min: 4000
     blocking: true
-  # How long the server takes to store every machine's inventory, read before it is held.
+  # The ARM run's last inventory stored at 960 s, rounded up to the next whole minute.
   - series: quic/inventory/inventory
     metric: inventory_all_seconds
-    max: 2400
-    blocking: false
+    max: 1020
+    blocking: true
   - series: service/server/measured
     metric: cpu_percent
     max: 80

@@ -34,28 +34,20 @@ func TestTheBurstProfileHoldsTheNightToBothCases(t *testing.T) {
 			blocking[gate.Measurement()] = gate
 		}
 	}
-	for measurement, max := range map[string]float64{
-		"quic/quic-agents/aggregate|error_rate": 0,
-		"quic/online/return|online_all_seconds": 300,
-		"k6/journeys/log-page|latency_max_ms":   30000,
+	for measurement, ceiling := range map[string]float64{
+		"quic/quic-agents/aggregate|error_rate":          0,
+		"quic/online/return|online_all_seconds":          300,
+		"k6/journeys/log-page|latency_max_ms":            30000,
+		"quic/inventory/inventory|inventory_all_seconds": 1020,
 	} {
 		gate, held := blocking[measurement]
 		require.Truef(t, held, "%s fails the night", measurement)
 		require.NotNil(t, gate.Max, measurement)
-		assert.InDelta(t, max, *gate.Max, 0, measurement)
+		assert.InDelta(t, ceiling, *gate.Max, 0, measurement)
 	}
-	watched := map[string]Gate{}
-	for _, gate := range p.Gates {
-		if !gate.Blocking {
-			watched[gate.Measurement()] = gate
-		}
-	}
-	stored, read := watched["quic/inventory/inventory|inventory_all_seconds"]
-	require.True(t, read, "the minutes until every inventory is stored are read before they are held")
-	require.NotNil(t, stored.Max)
-	assert.InDelta(t, inventory.Duration.Seconds(), *stored.Max, 0, "within the phase")
-	for measurement, min := range map[string]float64{
-		"k6/journeys/log-page|requests":             30,
+	assert.Less(t, 1020.0, inventory.Duration.Seconds(), "the promise falls inside the phase")
+	for measurement, floor := range map[string]float64{
+		"k6/journeys/log-page|requests":             28,
 		"quic/inventory/inventory|inventory_sent":   4000,
 		"quic/inventory/inventory|inventory_stored": 4000,
 		"catchup/live/drain|within_5s_share":        0.99,
@@ -63,6 +55,6 @@ func TestTheBurstProfileHoldsTheNightToBothCases(t *testing.T) {
 		gate, held := blocking[measurement]
 		require.Truef(t, held, "%s fails the night", measurement)
 		require.NotNil(t, gate.Min, measurement)
-		assert.InDelta(t, min, *gate.Min, 0, measurement)
+		assert.InDelta(t, floor, *gate.Min, 0, measurement)
 	}
 }

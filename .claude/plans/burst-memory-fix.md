@@ -1,6 +1,6 @@
 # The burst's memory fix, and the minutes its inventories take
 
-Status: active. Commit 3d carries step 18l with Config Lint's Semgrep install and the review hook's 30 s, step 18t, the ADRs stripped of developer workflow with the sweep that holds them and the live-state gate reading the rule and skill files, and the diagram checker's dompurify 3.5.1; every point is settled (Ivan, modals and messages, 2026-12-03), and it lands through `/refactor` and the gauntlet. Commits 1 to 3c landed (c7be3be6, ee5c4233, 63cd4586, 0fd9d432, d929c355), and step 19's ARM run writes the promise in commit 4.
+Status: active. Commit 3e carries step 18u (the sign-in batch left out wherever live minutes run), step 18v (the agent's host mutation shard split in two), step 18w (a question's label carries no marker), step 18x (the log-page count's limit of 28) and step 18y (the inventory promise of 1,020 s); every point is settled (Ivan, modals and messages, 2026-12-04), and it lands through `/refactor` and the gauntlet. Commits 1 to 3d landed (c7be3be6, ee5c4233, 63cd4586, 0fd9d432, d929c355, 78c4db76), and step 19's ARM hand-run on commit 3e decides commit 4, which removes this plan.
 
 Split out of `catch-up-waits-for-sign-ins.md` as its step 1 (Ivan, modal, 2026-11-27), so a commit
 can name an active plan while that plan's later steps wait on readings. That plan's step 5, the
@@ -9,7 +9,7 @@ machines refused at hello, moved here as steps 18i, 18j and 18m (Ivan, modal, 20
 Three numbers in this plan come from runs, each by a fixed rule stated in full where it is used, so
 none is a choice left to the work: `discoveryStoresAtOnce` (step 17's rule over its four
 workstation runs), the processor share step 18i's rehearsals run at (step 18i's rule over its own
-runs' register p95) and `burst.yaml`'s `inventory_all_seconds` limit (step 19's rule over the ARM
+runs' register p95) and `burst.yaml`'s `inventory_all_seconds` limit (step 18y's rule over the ARM
 hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
 
 ## Why
@@ -74,18 +74,53 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
 - Commit 3c's CI run 47092474453 failed only on Config Lint's "Run shell behavioural tests":
   `pentest-review.test.sh` fails where Semgrep is missing, since 3c turned its skip into a
   failure, and Config Lint never installed Semgrep, so CI had never run the test. The image build
-  and CD were skipped, so `dev` deployed nothing. The nightly review reads only timed runs, so it
+  and CD were skipped, so `dev` deployed nothing. The nightly review read only timed runs, so it
   did not list the failure; step 18l makes it read CI, the image build and CD.
+- The ARM hand-run on commit 3c (`perf-shapes.yml` 47093016985) turned no machine away and stored
+  every inventory, its last at 960.000240966 s, and kept 160,154 of 162,424 live minutes within
+  5 s as the machines counted them, 0.98602: in the return 1,664 of 2,296 sent were answered and
+  632 never were; in the inventory phase 160,127 of 160,128 were answered and 1,637 of them late.
+  The server stored every reading it received within 5 s.
+- The hand-run on 535860b6 (47273428464, job 144841321172, 2026-12-04) read 603 return minutes
+  never answered and 158,909 of 160,055 inventory-phase minutes within 5 s, 98.92% in all. The
+  night of 2026-12-04 (47369797934, job 145169293026) read 578 never answered and 157,659 of
+  160,001, 98.20% in all.
+- Why the return's first minutes go unanswered: a walk with `-default-telemetry` sends a health
+  summary and a host metric window at sign-in (`emitDefaultTelemetry` in
+  `server/tests/loadtest/soak_telemetry.go`). With `-live-every` the machine's first live minute
+  follows within 10 s, and the server's ten-second floor between one machine's metric windows
+  drops it as `interval_floor`, unanswered. The workstation check of 2026-12-04
+  (`~/.cache/opengate/floor-check/run.sh`, 400 machines with live minutes) read 62
+  `interval_floor` drops and 62 windows never answered.
+- The sign-in batch came with the soak (c2885b55), and every leg passes `-default-telemetry` on the
+  same harness line; a leg without live minutes has it as its only live reading.
+- With the floor's drops answered, the 3c run reads 0.98991, the hand-run on 535860b6 0.99294 and
+  the night of 2026-12-04 0.98559. The rest are late inventory-phase minutes, where a machine's
+  live minute waits for its own inventory's write.
+- Every ARM run since commit 3c stored its last inventory inside 1,020 s: 960.0 s on 3c
+  (47093016985), 910.0 s on 535860b6 (47273428464) and 950.0 s on the night of 2026-12-04
+  (47369797934), each storing 4,000 of 4,000.
+- The night's log-page count read 29 against 30 on 2026-12-04: the journey joined the walk 1 s in,
+  so `scripts/loadtest-k6-run.sh` trimmed the 30 s return to 29 s at one page a second, and every
+  page asked for opened. The journey looks for the walk's start every 2 s, so it joins up to 2 s
+  late on any night.
+- The nightly mutation run 47260633007 (2026-12-04) cut the shard `rust-agent-host` (423 mutants)
+  at the 90-minute job cap on an AMD EPYC 7763, its mutants' tests taking 100 to 122 s against 65
+  to 76 s on the Intel runners of the six nights before, which finished in 50 to 58 minutes.
+  `mesh-agent`'s cost of 154 thousandths of a minute a mutant was read on Intel; the EPYC 7763
+  needs at least 213.
+- `.claude/rules/decision-questions.md` puts `(Recommended)` on the first option's label, while
+  the modal check refuses brackets, so a modal following the rule is refused.
 
-## Decided (Ivan, modals and messages, 2026-11-27 to 2026-12-03)
+## Decided (Ivan, modals and messages, 2026-11-27 to 2026-12-04)
 
 - **Fix: a shared budget.** Each machine connection opens with a 16 KiB window (stream and
   connection) and grows, to at most 1 MiB, only by drawing on one budget for the whole server, 5% of
   Go's memory limit like the read allowance, handed back when the connection closes.
 - **The inventory promise is the pace measured, written down by one rule** (Ivan, modal,
   2026-11-27): `burst.yaml`'s `inventory_all_seconds` limit is the `inventory_stored_all_seconds`
-  the ARM burst leg reads on the hand-run of step 19, rounded up to the next whole minute
-  (1,234 s becomes 1,260 s), and it blocks.
+  the ARM burst leg reads on its hand-run on commit 3c, rounded up to the next whole minute
+  (1,234 s becomes 1,260 s), and it blocks (step 18y).
 - **The minutes are a measurement of the harness**, read the way it reads the last machine coming
   online: the harness asks the server for its stored count every 5 s through the inventory phase
   and keeps the seconds from the phase's start until that count first reaches the phase's machines.
@@ -186,8 +221,8 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
 - **Commit 2 is hand-run on the ARM runner** (Ivan, modal, 2026-11-29): `perf-shapes.yml` on
   commit 2 reads the log pages and the COPY store on Neoverse-N2; commit 3 carries the turns, the
   answers, the stored fingerprint, the harness's pacing and count, the measured number, the
-  administrator technician and the drill's alert; the ARM hand-run of step 19 writes the promise,
-  in commit 4, which removes this plan.
+  administrator technician and the drill's alert; the promise lands in commit 3e (step 18y), and
+  commit 4 removes this plan.
 - **The live row reads the machines' count where the bundle carries it, else the server's**
   (Ivan, modal, 2026-12-01): only the catch-up and burst walks count from the machines, so every
   other leg holding the row reads the server's `live_acceptance` share as before commit 3. Test:
@@ -344,14 +379,14 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
   scanners only"): the TDD gate reads them as neither source nor test, Sonar and the Go coverage
   floor read the server's test kits as test code beside `testutil`, and nightly mutation testing
   leaves them out. PMAT still grades their code.
-- **The Semgrep rule test stays, and Config Lint installs Semgrep** (Ivan, modals, 2026-12-03:
-  "do we really need this test?", then "Keep and install Semgrep", chosen over deleting the test
-  and over moving it to Semgrep's own test mode): `pentest-review.test.sh` holds each of the six
-  rules in `policy/semgrep/` to firing on its bad sample and staying silent on its good one; a
-  rule that stops matching makes the pen-test gate pass every commit, which reads as clean code.
-  Config Lint runs `bash scripts/install-semgrep.sh`, the Pen-Test Gate job's own install, before
-  its shell tests: about 21 s, measured from that job's install step in 47092474453. The test
-  takes 1.9 s. No new test.
+- **The Semgrep rule test stays, and Config Lint installs Semgrep** (Ivan, modals, 2026-12-03,
+  asking first whether the test is needed, then "Keep and install Semgrep", chosen over deleting
+  the test and over moving it to Semgrep's own test mode): `pentest-review.test.sh` holds each of
+  the six rules in `policy/semgrep/` to firing on its bad sample and staying silent on its good
+  one; a rule that stops matching makes the pen-test gate pass every commit, which reads as clean
+  code. Config Lint runs `bash scripts/install-semgrep.sh`, the Pen-Test Gate job's own install,
+  before its shell tests: about 21 s, measured from that job's install step in 47092474453. The
+  test takes 1.9 s. No new test.
 - **The review hook has 30 s, and a fetch cut short holds** (Ivan, modal, 2026-12-03: "Allow 30
   seconds", chosen over reading the steps through each run's REST job list within 8 s): today's
   fetch read 3.8 s and the GraphQL query with every job's steps 4.3 to 5.9 s for three runs,
@@ -394,6 +429,44 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
   checker's lockfile alone moves, to the 3.5 line's newest patch, 3.5.1. The diagram check reads
   13 of 13 diagrams valid in 0.75 s, and the checker's audit finds nothing. No new test: the audit
   fails a lockfile left on 3.4.
+- **Commit 4 waits for the lost minutes** (Ivan, modals, 2026-12-04: "Find lost readings first",
+  then "Fix then hand-run"): commit 3e lands the fix for the return's unanswered minutes, and an
+  ARM hand-run on it decides commit 4. Chosen over writing the promise from the 3c run alone.
+- **The sign-in batch is left out wherever live minutes run** (Ivan, modal, 2026-12-04: "Drop it
+  with live minutes", the simplest found, chosen over live minutes on every leg and over a drop
+  row): `emitDefaultTelemetry` sends the health summary alone when the walk sends live minutes,
+  and every other leg keeps the batch, its only live reading. No new test: the change is harness
+  glue of five paths or fewer, and the floor check reads it.
+- **The promise rides commit 3e** (Ivan, in the session, 2026-12-04: "that's okay to move minor
+  commit 4 items to commit 3e instead", then "this one time"): `burst.yaml`'s 1,020 s blocking
+  limit, `burst_profile_test.go`, ADR-044's paragraph and `Non-Functional-Testing.md`'s sentence
+  land in commit 3e as step 18y, since every ARM run since 3c stored its last inventory inside
+  1,020 s. Commit 4 keeps this plan's removal and its `phases.md` row, which the hand-run on 3e
+  still decides.
+- **A run under 0.99 holds commit 4** (Ivan, modal, 2026-12-04): the hand-run on commit 3e lands
+  commit 4 only with the live share at 0.99 or more; under it this plan's status becomes
+  `blocked`, and the run's late-minute readings are written into Why.
+- **Commit 3e stays before commit 4** (Ivan, modal, 2026-12-04: "Keep commit 3e"): the hand-run
+  tests only code pushed to `dev`, and commit 4 rests on its reading. Chosen over finding the late
+  minutes first and over folding 3e into commit 4.
+- **The agent's host mutation shard splits in two** (Ivan, in the session, 2026-12-04: "split the
+  rust shard instead", chosen over retrying a speed job's way past the EPYC 7763): `rust-agent-logs`
+  takes `host_logs.rs`, `logs.rs` and `event_watch.rs` (151 mutants) and `rust-agent-host` keeps
+  the rest (272), the way `rust-agent-loops` was split out (bca1bcc1). `mesh-agent`'s cost reads
+  213 thousandths of a minute a mutant, 90 minutes over 423 mutants on the EPYC 7763; the halves
+  project 32 and 58 minutes and `rust-agent-loops` 49, against the budget of 72. No new test: the
+  workflow's "Project every shard against the job cap" step and `mutation-workflow.test.sh` read
+  the shard list.
+- **A question's label carries no marker** (Ivan, modal, 2026-12-04: "Rule drops the marker"): no
+  option label carries "(Recommended)"; the first option's summary opens with "Recommended." when
+  there is one, after "Simplest found." when both apply, and neither counts among the summary's one
+  or two sentences. The `AskUserQuestion` prompt's check 1 in `.claude/settings.json` says the
+  same. No new test: the second model reads every modal before it opens.
+- **The log-page count allows a two-second join** (Ivan, modal, 2026-12-04: "Allow a two-second
+  join", the simplest found, chosen over joining the walk to the millisecond and over leaving the
+  limit): `burst.yaml`'s `k6/journeys/log-page` `requests` limit reads 28 and
+  `burst_profile_test.go` holds it. The count measures pages asked for, so no product fault hides
+  behind the lower number. No new test.
 
 ## Steps, each test first
 
@@ -560,7 +633,7 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
 18c. The harness advertises `DeviceLogs` — landed in 0fd9d432: `agentCapabilities` in
     `server/tests/loadtest/agent.go` appends `protocol.CapDeviceLogs` when `opts.answerLogPulls`,
     its comment naming it. Done: the loadtest package's tests pass, and step 19's run reads
-    `k6/journeys/log-page` `requests` 30 or more.
+    `k6/journeys/log-page` `requests` 28 or more.
 18d. CI's downloads — landed in 0fd9d432: `ci.yml`'s "Install gitleaks", "Install hadolint" and
     "Install helm, kubeconform, conftest" source `scripts/lib/download.sh` and call
     `download <url> <file>` for each of the five, with no curl of their own; the versions stay
@@ -699,7 +772,7 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
       (the profile server) of the server's share in step 18i; the session log shows nothing else
       ran during those walks. Why the probed runs read slower with the wait is not shown.
     - Done: these readings, and the modal to Ivan (2026-12-02), whose answer is in Decided.
-18l. The nightly review reads CI, the image build and CD (Decided), in commit 3d:
+18l. The nightly review reads CI, the image build and CD — landed in 78c4db76:
     - `scripts/nightly-review.sh fetch` writes `unreachable` into `nightly.due` before its first
       GitHub call, then reads the timed runs as before.
     - It reads the REST run lists `actions/workflows/<file>/runs` of `ci.yml` (branch `dev`,
@@ -724,10 +797,8 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
       session-start hooks' wording. No ADR and no page under `docs/` (Decided).
     - No new test: the script is proven by its run at every session start, under the rule of
       step 18r.
-    - Done: `nightly-review.sh fetch` on dev lists the newest CI run's Rust Tests warning as a due
-      line, or lists nothing for that run once the warning is gone; `done` records it; a fetch
-      cut short leaves `unreachable`; actionlint passes on `ci.yml`, `settings.json` parses, and
-      3d's CI run passes Config Lint.
+    - Done: the review of 2026-12-04 listed and recorded the newest CI run's Rust Tests warning,
+      the image build 47260046074 and CD 47260949719.
 18m. Sixty-four tasks stand ready to take connected machines in (Decided):
     - `server/internal/agentapi/server.go`: `machineTakersWaiting = 64`, commented with why;
       `serve` starts that many `takeMachines` tasks through a `sync.WaitGroup`, each running
@@ -823,7 +894,7 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
       passes; the harness packages' tests pass with vet and staticcheck clean;
       `mutation-workflow.test.sh` and the coverage exclusion guard pass; and every new or changed
       Python file grades 80 or more on PMAT.
-18t. Developer workflow leaves the ADRs (Decided), in commit 3d:
+18t. Developer workflow leaves the ADRs — landed in 78c4db76:
     - ADR-123 loses "Reading the runs" and its index clause; ADR-080 loses "How a decision is
       reached before work starts", its model-check consequence and its index clause; ADR-098,
       ADR-125, ADR-012, ADR-019, ADR-020, ADR-027, ADR-029, ADR-088, ADR-091 and ADR-126 lose
@@ -845,13 +916,69 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
     - Done: `adr-scope.test.sh` passes on the stripped ADRs and finds 6 lines in `HEAD`'s ADR-123;
       `docs-live-state` passes over 60 files, 29 of them rules and skills; `check-doc-links`,
       `state-index-density` and `check-comments` pass.
-19. The promise, by a fixed rule that leaves nothing to pick: a hand-run of `perf-shapes.yml` on
-    commit 3c, its ARM burst leg read by job and step; `burst.yaml`'s `inventory_all_seconds`
-    limit becomes that run's `inventory_stored_all_seconds` rounded up to the next whole minute,
-    blocking; `burst_profile_test.go` holds it; ADR-044 names the store, the turns, the promise and
-    the run that measured it. Done: that run reads `k6/journeys/log-page` `requests` 30 or more and
-    no `CONNECTION_REFUSED`, the commit landing the promise is on `origin/dev`, and this plan is
-    deleted in it with its `phases.md` row.
+18u. The sign-in batch is left out wherever live minutes run (Decided), in commit 3e:
+    - `server/tests/loadtest/soak_telemetry.go`: `emitDefaultTelemetry` sends `buildHealthSummary`
+      alone when `opts.liveEvery` is above zero, and the health summary with the host metric
+      window otherwise; its doc comment says so.
+    - `server/tests/loadtest/main.go`: the `-default-telemetry` description names the health
+      summary and the host metric window, the two it sends, and says a walk with live minutes
+      sends the health summary alone.
+    - `docs/infrastructure/Monitoring.md`'s load-driver paragraph says the same of
+      `-default-telemetry`.
+    - No new test (Decided).
+    - Done: `~/.cache/opengate/floor-check/run.sh` on the change reads 0 `interval_floor` drops
+      and every live window answered; the loadtest package builds with vet and staticcheck clean
+      and its tests pass.
+18v. The agent's host mutation shard splits in two (Decided), in commit 3e:
+    - `scripts/lib/mutation-shards.sh`: `rust-agent-logs` joins the Rust shard list beside
+      `rust-agent-host`, its package `mesh-agent`, its units `host_logs.rs`, `logs.rs` and
+      `event_watch.rs` under `crates/mesh-agent/src/`; `rust-agent-host` keeps `rest`;
+      `mesh-agent`'s cost reads 213, its comment naming the 90-minute cap over 423 mutants on the
+      EPYC 7763.
+    - `.github/workflows/mutation.yml`: the matrix gains `{ language: rust, shard:
+      rust-agent-logs }`.
+    - `scripts/tests/mutation-workflow.test.sh`: `meaningful_rust` gains `rust-agent-logs`.
+    - Done: `cargo mutants --list` reads 151 mutants for the new shard's files and 272 for
+      `rust-agent-host`; `scripts/mutation-shard-budget.sh` projects every Rust shard at or under
+      72 minutes; `mutation-workflow.test.sh` and actionlint pass.
+18w. A question's label carries no marker (Decided), in commit 3e:
+    - `.claude/rules/decision-questions.md`, "How a question is laid out": the label bullet reads
+      "Each option has a label of 2 to 5 words, with no marker"; the summary bullet adds that the
+      first option's summary opens with "Recommended." when there is one, after "Simplest found."
+      when both apply, and that neither counts among its sentences.
+    - `.claude/settings.json`: the `AskUserQuestion` prompt's check 1 says the same.
+    - Done: `settings.json` parses as JSON, and the next modal passes the second model's check with
+      "Recommended." opening a summary and no marker on any label.
+18x. The log-page count allows a two-second join (Decided), in commit 3e:
+    - `load/profiles/burst.yaml`: the `k6/journeys/log-page` `requests` limit reads `min: 28`.
+    - `server/tests/loadtest/burst_profile_test.go`: the `k6/journeys/log-page|requests` entry
+      reads 28.
+    - Done: the loadtest package's tests pass with `TestTheBurstProfileHoldsTheNightToBothCases`
+      reading 28, and the shell tests that read the profiles pass.
+18y. The inventory promise (Decided), in commit 3e, by a fixed rule that leaves nothing to pick:
+    `burst.yaml`'s `inventory_all_seconds` limit is the ARM hand-run on commit 3c's
+    (47093016985) `inventory_stored_all_seconds`, 960.000240966 s, rounded up to the next whole
+    minute, 1,020 s, and it blocks.
+    - `load/profiles/burst.yaml`: the `quic/inventory/inventory` `inventory_all_seconds` row reads
+      `max: 1020` and `blocking: true`, its comment naming the rounding.
+    - `server/tests/loadtest/burst_profile_test.go`, test first: the blocking limits hold
+      `inventory_all_seconds` at 1,020, and the promise falls inside the 40-minute phase; the
+      read of the row as watched goes.
+    - ADR-044: a paragraph, "A fleet's inventories are stored within seventeen minutes", names the
+      store, the turns, the promise and run 47093016985.
+    - `docs/infrastructure/Non-Functional-Testing.md`'s burst leg says the profile holds the
+      minutes to the pace production's chip measured.
+    - Done: the test fails on the profile before the change and passes after, the loadtest
+      package's tests pass, and `check-doc-links` passes.
+18z. Commit 3e — steps 18u to 18y with this plan, through `/refactor` and the gauntlet. Done: the
+    commit is on `origin/dev`.
+19. The hand-run on commit 3e: `perf-shapes.yml` on `dev`, its ARM burst leg read by job and step.
+    Commit 4 lands only when that leg reads the live `within_5s_share` 0.99 or more,
+    `k6/journeys/log-page` `requests` 28 or more, `inventory_all_seconds` within 1,020 s and no
+    `CONNECTION_REFUSED`; it removes this plan, and `phases.md`'s "Numeric ingest and catch-up" row
+    names the inventories stored in turns. A share under 0.99 holds commit 4: this plan's status
+    becomes `blocked`, and the run's return and inventory-phase readings are written into Why.
+    Done: commit 4 is on `origin/dev`.
 
 ## Commits
 
@@ -866,21 +993,27 @@ hand-run on commit 3c). Step 18m's rehearsals were judged by a fixed rule too.
     solution and its layout; the rules in one place and the session-start clean; no test for a
     hook, skill or script; the harness test rule and the scanners; the draft
     `load-test-one-size.md` removed, folded into this plan; and this plan.
-3d. Steps 18l and 18t: the nightly review reading CI, the image build and CD, the review hook's
-    30 s, Config Lint's Semgrep install, the ADRs stripped of developer workflow with their sweep,
-    and the live-state gate over the rule and skill files; the diagram checker's dompurify 3.5.1;
-    with this plan.
-4. Step 19, removing this plan, with its `phases.md` row.
+3d. 78c4db76 — steps 18l and 18t: the nightly review reading CI, the image build and CD, the
+    review hook's 30 s, Config Lint's Semgrep install, the ADRs stripped of developer workflow with
+    their sweep, and the live-state gate over the rule and skill files; the diagram checker's
+    dompurify 3.5.1; with this plan.
+3e. Steps 18u to 18y: the sign-in batch left out wherever live minutes run, the agent's host
+    mutation shard split in two, the question label without its marker, the log-page count's
+    limit of 28 and the inventory promise of 1,020 s; with this plan.
+4. Step 19: this plan removed, with its `phases.md` row.
 
 ## Done when
 
 - The ARM burst leg stores all 4,000 inventories, keeps the live readings within their limit as the
-  machine counts them, shows 30 or more log pages, turns no machine away at hello, and its minutes
+  machine counts them, shows 28 or more log pages, turns no machine away at hello, and its minutes
   are the blocking limit in `burst.yaml`.
+- No machine's first live minute is lost to the server's ten-second floor.
 - Every leg holding the live row reads a share, from the machines or the server.
 - A night the network drill does not start or finish sends its alert.
 - An agent restarted with an unchanged list sends no list.
 - The nightly review lists what CI, the image build and CD found, and `dev`'s CI passes.
+- Every Rust mutation shard projects inside its budget at the slowest chip's cost.
 - No ADR names a developer-workflow step, and the sweep holds it.
 - No rule or skill file narrates what changed, and the live-state gate holds the phrases it knows.
-- This plan is deleted in the commit landing step 19, with its `phases.md` row.
+- The question rule and the modal check agree on the recommended option.
+- This plan is deleted in commit 4, with its `phases.md` row.
