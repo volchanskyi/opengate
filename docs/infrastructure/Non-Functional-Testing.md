@@ -771,8 +771,10 @@ machine may drop. The harness asks the server's count at a fixed interval throug
 the phase ([`inventoryWatchEvery`](../../server/tests/loadtest/inventory_burst.go))
 and keeps the seconds until it first held one inventory for every machine
 (`inventory_all_seconds`), so the night says how long the whole fleet's
-inventories took to store. A server that ran out of memory stops answering or
-comes back as another process, which makes the night invalid.
+inventories took to store; the profile holds it to the pace production's chip
+measured ([ADR-044](../adr/ADR-044-telemetry-ingest.md)). A server that ran out of
+memory stops answering or comes back as another process, which makes the night
+invalid.
 
 ### In CI
 

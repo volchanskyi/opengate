@@ -33,8 +33,10 @@ it is set active. This governs every question put to Ivan.
 - The question has two labeled parts, in order: `Problem:` what happened, with the number that
   shows it; `Blocker:` what cannot go ahead until Ivan chooses. A reader who sees only the modal
   can answer from them. It asks nothing more; the options are the choice.
-- Each option has a label of 2 to 5 words, `(Recommended)` on the first when there is one.
-- Its summary is one or two short sentences saying what it does.
+- Each option has a label of 2 to 5 words, with no marker.
+- Its summary is one or two short sentences saying what it does. The first option's summary
+  opens with "Recommended." when there is one, after "Simplest found." when both apply; neither
+  counts among its sentences.
 - Its side panel, the option's `preview`, holds these headed blocks in this order:
 
   | Block | Holds |
