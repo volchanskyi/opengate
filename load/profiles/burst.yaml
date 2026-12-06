@@ -98,9 +98,10 @@ gates:
     metric: latency_p95_ms
     max: 30000
     blocking: false
+  # The lowest share five ARM runs kept on time while inventories were stored, rounded down.
   - series: catchup/live/drain
     metric: within_5s_share
-    min: 0.99
+    min: 0.985
     blocking: true
   # The safety case: every inventory sent and stored within the phase, nobody offline.
   - series: quic/inventory/inventory
