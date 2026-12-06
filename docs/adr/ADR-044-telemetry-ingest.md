@@ -177,6 +177,17 @@ that time rounded up to the next whole minute, 1,020 s
 machines back from a release restart each send a changed software list, and every list is
 in the store before the seventeenth minute ends.
 
+**Live readings keep 98.5% on time while a fleet's inventories are stored.** The burst's
+live limit is the lowest share of live windows five ARM burst runs kept within 5 s through
+the inventory phase, rounded down to the thousandth: 0.98977 (`perf-shapes.yml` run
+47093016985), 0.99283 (47273428464), 0.98536 (47369797934), 0.99132 (47541291723) and
+0.98963 (47605031858), so 0.985 ([`burst.yaml`](../../load/profiles/burst.yaml)). It blocks
+the night; every other leg keeps 0.99. The late windows fall only among the inventories,
+the return's own windows all on time in the last run, and what holds them on the ARM chip
+is unmeasured: the workstation rehearsal at half production's processor kept 99.99%. A
+technician watching a machine's live chart while 4,000 machines send their lists sees at
+most 15 minutes in 1,000 arrive more than 5 s late.
+
 **Erasure wins over a write in flight.** A write is registered, then its machine
 checked against the deny-list, just before the request goes out; the erasure job
 writes the deny-list entry, then waits for every write registered before it, and

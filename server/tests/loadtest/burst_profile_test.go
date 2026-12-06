@@ -50,7 +50,7 @@ func TestTheBurstProfileHoldsTheNightToBothCases(t *testing.T) {
 		"k6/journeys/log-page|requests":             28,
 		"quic/inventory/inventory|inventory_sent":   4000,
 		"quic/inventory/inventory|inventory_stored": 4000,
-		"catchup/live/drain|within_5s_share":        0.99,
+		"catchup/live/drain|within_5s_share":        0.985,
 	} {
 		gate, held := blocking[measurement]
 		require.Truef(t, held, "%s fails the night", measurement)

@@ -4,8 +4,8 @@ Status: draft. Open until settled with Ivan before each step (Ivan, modal, 2026-
 
 Split out of the fleet-return sign-in-rate plan when its commit 5 lands (Ivan, modals,
 2026-11-25). That plan's readings and research travel here only as far as this work needs them.
-The burst's memory fix, this plan's first step until 2026-11-27, is `burst-memory-fix.md` (Ivan,
-modal, 2026-11-27).
+The burst's memory fix, this plan's first step until 2026-11-27, became a plan of its own (Ivan,
+modal, 2026-11-27) and landed in c7be3be6 to 8bbd1cdd.
 
 ## Why
 
@@ -33,7 +33,8 @@ modal, 2026-11-27).
 - Production's server keeps a quarter processor and 384 MiB, its ceiling about 4,000 machines
   (ADR-131). The rate rows stay filed beside an online time.
 - The 8,000-machine volume leg's slow openings join this plan as step 4 (Ivan, modal, 2026-11-27).
-- The machines refused at hello moved to `burst-memory-fix.md` (Ivan, modal, 2026-12-01).
+- The machines refused at hello moved to the burst's memory fix (Ivan, modal, 2026-12-01) and
+  landed in d929c355.
 
 ## The code as it reads (2026-11-25)
 
