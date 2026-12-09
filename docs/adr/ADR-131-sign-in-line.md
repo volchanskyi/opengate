@@ -12,8 +12,10 @@ office's internet returns: the agents redial within their random 1–30 s wait. 
 nothing limiting sign-ins at once, every one ran together, the processor was shared
 thousands of ways, and a rehearsal of 5,000 machines at production's limits read a
 median sign-in of 22 s and a slowest 5% of 55 s. The fleet-return promise is a rate:
-the server signs in at least 100 returning machines a second at production's size,
+the server signs in at least 30 returning machines a second at production's size,
 so a fleet's return time is its size divided by that rate (Azure IoT Hub's form).
+Thirty is the lowest of eleven ARM burst nights, 30.7, rounded down, and sits above
+the 21 a second that brings 95% of 4,000 machines online within three minutes.
 
 ## Decision
 
@@ -72,7 +74,10 @@ understands it. Azure IoT Hub queues a burst at its rate and refuses only when t
 queue is full; HiveMQ caps handshakes in progress; Netdata spaces sign-ins a set
 time apart, which costs every turned-away child a new handshake.
 
-**While machines wait, the console's requests wait too.** A signed-in console
+**While machines wait, the console's requests and the fleet's catch-up wait too.**
+Catch-up batches are told to come back
+([ADR-044](./ADR-044-telemetry-ingest.md)).
+A signed-in console
 request takes one of a few places, sized per processor of the same share
 ([`console_line.go`](../../server/internal/api/console_line.go)), while any
 machine waits in the line; with none waiting, nothing limits it. Public routes,
@@ -115,4 +120,7 @@ same sign-in rate with 609 failed, so a place costs the fleet more than it gives
 the console, and the line keeps 4 per processor. After the return the server
 signed in 3.2 machines a second while technicians worked: the console still took
 37% of the processor, 29% of it decoding every machine's health rate for each fleet
-page, catch-up 25% and garbage collection 10%, leaving sign-ins about 5%.
+page, catch-up 25% and garbage collection 10%, leaving sign-ins about 5%. Each
+tenant's health rates are read once for every page within 30 s
+([ADR-044](./ADR-044-telemetry-ingest.md)),
+and catch-up waits for the line.

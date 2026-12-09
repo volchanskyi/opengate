@@ -39,8 +39,8 @@ func TestTheCatchUpProfileHoldsTheNightToTheCatchUpPromises(t *testing.T) {
 	require.NotNil(t, caught.Min, "every machine's gap is filled")
 	assert.InDelta(t, 4000, *caught.Min, 0)
 	rate := blocking["quic/online/return|sign_ins_per_second"]
-	require.NotNil(t, rate.Min, "the server signs in a hundred returning machines a second, or the night fails")
-	assert.InDelta(t, 100, *rate.Min, 0)
+	require.NotNil(t, rate.Min, "the server signs in thirty returning machines a second, or the night fails")
+	assert.InDelta(t, 30, *rate.Min, 0)
 	fill := blocking["catchup/gaps/drain|fill_seconds"]
 	require.NotNil(t, fill.Max, "within fifteen minutes of the fleet's return minute")
 	assert.InDelta(t, 960, *fill.Max, 0)

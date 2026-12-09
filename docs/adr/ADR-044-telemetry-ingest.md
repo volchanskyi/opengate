@@ -74,6 +74,19 @@ of its write cache and takes them one at a time until 20%. The same batch arrivi
 twice while queued joins the first and is written once. Each answer is counted by
 kind in `opengate_edge_backfill_answers_total`.
 
+**Catch-up waits while any machine waits to sign in.** A batch arriving while a
+machine waits in the [sign-in line](./ADR-131-sign-in-line.md) is told to come back
+after the wait the catch-up queue gives, the answer a full queue gets
+([`backfill_scheduler.go`](../../server/internal/agentapi/backfill_scheduler.go)).
+The machine's turn is still granted, and live readings never wait. After a
+data-centre restart a customer's 4,000 machines come online first and their missing
+hour fills in after. The ARM catch-up night of 2026-12-06 read 13.6 sign-ins a
+second with catch-up running beside the whole return and the server throttled in
+16,161 of 16,193 periods. Datadog throttled its backlog after its 2023 outage so
+that old data would not preempt live data. A refused batch is still received and
+unpacked before its refusal, and with an empty queue the wait is one second, so
+each signed-in machine may send a batch a second while the line holds anyone.
+
 **A turn request with no answer is asked again.** The agent waits a minute and up
 to five seconds more for the answer to its request for a turn, then asks again for
 as long as it stays connected, and logs each repeat with the count so far
@@ -229,6 +242,17 @@ Drops are counted by reason and charted, so a regression here is visible rather
 than absorbed; the monitoring stack raises no alert on a product reading. The
 fleet-health badge reads a ten-minute lookback rather than an instant, so a gap
 between low-rate summaries never blanks it.
+
+**A reading of the health rates serves every page for 30 s.** One read of a
+tenant's rates fills the badges of every fleet list and device page for 30 s
+([`handlers_device_metrics.go`](../../server/internal/api/handlers_device_metrics.go)),
+so the time-series store answers for the whole tenant at most twice a minute and a
+badge can trail the machine's newest summary by that long. Read for each page, the
+rates cost a quarter of the server's processor at 8,000 machines, the device page
+paying for the whole tenant to show one badge. On the workstation's 8,000-machine
+leg at 0.7 of a processor the shared reading took the fleet list's slowest 5% from
+112 ms to 5.8 ms, the device page's from 104 ms to 2.5 ms, and the server from 71%
+to 56% busy.
 
 A completed catch-up session gives back what it took, held by
 [`catchup_conservation_test.go`](../../server/tests/integration/catchup_conservation_test.go).

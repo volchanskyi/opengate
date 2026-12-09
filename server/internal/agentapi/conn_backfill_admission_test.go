@@ -68,7 +68,7 @@ func TestACatchUpBatchWithoutAGrantStoresNothing(t *testing.T) {
 	tenant := uuid.New()
 	writer := &recordingTelemetryWriter{calls: make(chan telemetryWriteCall, 1)}
 	clock, _ := fixedClock()
-	ac, buf := backfillConn(t, NewBackfillScheduler(schedCfg(), clock, nil, nil), tenant, true)
+	ac, buf := backfillConn(t, NewBackfillScheduler(schedCfg(), clock, nil, nil, nil), tenant, true)
 	ac.telemetry = writer
 	m := appmetrics.NewMetrics(prometheus.NewRegistry())
 	ac.metrics = m
@@ -143,7 +143,7 @@ func TestAHeartbeatAndAnAlertBehindAHeldCatchUpBatchAreHandledAtOnce(t *testing.
 	ac := f.conn
 	ac.TenantID = tenant
 	ac.telemetry = writer
-	ac.scheduler = NewBackfillScheduler(DefaultBackfillSchedulerConfig(), nil, nil, nil)
+	ac.scheduler = NewBackfillScheduler(DefaultBackfillSchedulerConfig(), nil, nil, nil, nil)
 	ac.scheduler.RequestSlot(ac.DeviceID, uuid.Nil)
 	ac.setMeta("linux", "amd64", "0.1.0", []protocol.AgentCapability{protocol.CapBackfill, protocol.CapAlerts})
 	var stream bytes.Buffer

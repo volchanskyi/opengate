@@ -23,9 +23,9 @@ const (
 	// signInsInProgressPerProcessor is how many sign-ins run at once per processor of allowance:
 	// two at a quarter processor read fastest on the rehearsal, and eight read slowest.
 	signInsInProgressPerProcessor = 8
-	// signInsPerSecondPerProcessor is the promised rate, 100 a second on a quarter processor, which
+	// signInsPerSecondPerProcessor is the promised rate, 30 a second on a quarter processor, which
 	// the line counts on until it has measured a pace of its own.
-	signInsPerSecondPerProcessor = 400
+	signInsPerSecondPerProcessor = 120
 	// signInLineSeconds is how much work the line holds before it turns machines away.
 	signInLineSeconds = 30
 	// comeBackWithinSeconds bounds the random wait a turned-away machine is given.

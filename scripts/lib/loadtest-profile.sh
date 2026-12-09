@@ -127,10 +127,10 @@ print("true" if profile.get("gave_out") else "false")
 PY
 }
 
-# profile_phases prints a profile's walk as a JSON array of {name, seconds, arrivals_per_second,
-# sessions, inventory_bytes, agents, measured}; the second argument is the seconds gone.
+# profile_phases prints a walk as JSON {name, seconds, arrivals_per_second, sessions,
+# inventory_bytes, agents, measured} rows, from the seconds gone into an optional named phase.
 profile_phases() {
-  local profile="$1" elapsed="${2:-0}"
+  local profile="$1" elapsed="${2:-0}" from="${3:-}"
 
   if [ ! -s "$profile" ]; then
     echo "::error::there is no profile at $profile, so the load a night offers is unknown." >&2
@@ -141,7 +141,7 @@ profile_phases() {
     return 2
   fi
 
-  python3 - "$profile" "$elapsed" <<'PROFILE_PHASES_PY'
+  python3 - "$profile" "$elapsed" "$from" <<'PROFILE_PHASES_PY'
 import json
 import re
 import sys
@@ -171,9 +171,18 @@ with open(sys.argv[1], encoding="utf-8") as handle:
     profile = yaml.safe_load(handle) or {}
 
 elapsed = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
+start = sys.argv[3] if len(sys.argv) > 3 else ""
+
+phases = profile.get("phases") or []
+if start:
+    # A walk that goes on from a named phase skips the ones before it.
+    names = [phase.get("name") for phase in phases]
+    if start not in names:
+        raise SystemExit(f"the profile has no phase named {start!r} to walk on from")
+    phases = phases[names.index(start):]
 
 rows = []
-for phase in profile.get("phases") or []:
+for phase in phases:
     length = seconds(phase.get("duration"))
     if elapsed > 0:
         # Drop what is already over and shorten the phase that is running, so

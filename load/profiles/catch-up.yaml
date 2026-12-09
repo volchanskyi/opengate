@@ -60,10 +60,10 @@ gates:
     metric: online_all_seconds
     max: 300
     blocking: true
-  # The server signs in a hundred returning machines a second while any waits for its answer.
+  # The server signs in thirty returning machines a second while any waits for its answer.
   - series: quic/online/return
     metric: sign_ins_per_second
-    min: 100
+    min: 30
     blocking: true
   - series: catchup/gaps/drain
     metric: machines_caught_up

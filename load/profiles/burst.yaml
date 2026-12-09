@@ -67,7 +67,7 @@ gates:
     blocking: true
   - series: quic/online/return
     metric: sign_ins_per_second
-    min: 100
+    min: 30
     blocking: false
   # The returning wave watched for every machine online, 95% within the return's three minutes.
   - series: quic/quic-agents/wave

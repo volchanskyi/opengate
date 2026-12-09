@@ -87,6 +87,12 @@ type catchUpEnv struct {
 
 func newCatchUpEnv(t *testing.T) *catchUpEnv {
 	t.Helper()
+	return newCatchUpEnvTuned(t, func(*agentapi.AgentServerConfig) {})
+}
+
+// newCatchUpEnvTuned is newCatchUpEnv with the agent server's configuration changed by tune.
+func newCatchUpEnvTuned(t *testing.T, tune func(*agentapi.AgentServerConfig)) *catchUpEnv {
+	t.Helper()
 	env := &catchUpEnv{agentTestEnv: &agentTestEnv{}}
 	vm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
@@ -109,7 +115,7 @@ func newCatchUpEnv(t *testing.T) *catchUpEnv {
 	cm, err := cert.NewManager(t.TempDir())
 	require.NoError(t, err)
 	issuer := machinecert.NewIssuer(t, store, cm)
-	srv := agentapi.NewAgentServer(agentapi.AgentServerConfig{
+	serverCfg := agentapi.AgentServerConfig{
 		Cert:          cm,
 		Issuer:        issuer,
 		Devices:       testutil.NewTestDevices(t, store),
@@ -119,7 +125,9 @@ func newCatchUpEnv(t *testing.T) *catchUpEnv {
 		Relay:         relay.NewRelay(slog.Default()),
 		Notifier:      &notifications.NoopNotifier{},
 		Logger:        testLogger(),
-	})
+	}
+	tune(&serverCfg)
+	srv := agentapi.NewAgentServer(serverCfg)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	drained := env.writer.Start(ctx)
@@ -145,26 +153,8 @@ func newCatchUpEnv(t *testing.T) *catchUpEnv {
 // its batches one answer at a time, and disconnects.
 func (e *catchUpEnv) runCatchUpSession(t *testing.T, ctx context.Context, siteID uuid.UUID) {
 	t.Helper()
-	deviceID := uuid.New()
-	e.seedDevice(t, deviceID, siteID)
-	tlsCert := machinecert.Issue(t, e.issuer, deviceID)
-	conn, err := quic.DialAddr(ctx, e.addr, machinecert.ClientTLS(e.certMgr, tlsCert), &quic.Config{
-		MaxIdleTimeout: 30 * time.Second,
-	})
-	require.NoError(t, err)
-	defer conn.CloseWithError(0, "caught up")
-	stream, err := conn.OpenStreamSync(ctx)
-	require.NoError(t, err)
-
-	performClientHandshake(t, stream, tlsCert.Certificate[0])
-	sendControl(t, stream, &protocol.ControlMessage{
-		Type:         protocol.MsgAgentRegister,
-		Capabilities: []protocol.AgentCapability{protocol.CapHardwareInventory, protocol.CapBackfill},
-		Hostname:     "catch-up-host",
-		OS:           "linux",
-		Arch:         "amd64",
-		Version:      "0.1.0",
-	})
+	stream, leave := e.arrive(t, ctx, siteID, protocol.CapHardwareInventory, protocol.CapBackfill)
+	defer leave()
 	drainRegisterHardwareRequest(t, stream)
 
 	sendControl(t, stream, &protocol.ControlMessage{Type: protocol.MsgRequestBackfillSlot})
@@ -172,20 +162,53 @@ func (e *catchUpEnv) runCatchUpSession(t *testing.T, ctx context.Context, siteID
 
 	start := time.Now().UTC().Truncate(time.Minute).Add(-time.Duration(catchUpBatchesPerSession) * time.Hour)
 	for batch := range catchUpBatchesPerSession {
-		samples := make([]protocol.BackfillSample, catchUpReadingsPerBatch)
-		for i := range samples {
-			at := start.Add(time.Duration(batch)*time.Hour + time.Duration(i)*time.Minute)
-			samples[i] = protocol.BackfillSample{Name: "cpu.total", TS: at.Unix(), Value: float64(i)}
-		}
-		cursor := samples[len(samples)-1].TS
-		sendControl(t, stream, &protocol.ControlMessage{
-			Type:            protocol.MsgMetricBackfillBatch,
-			Tier:            protocol.BackfillTierRecent60s,
-			BackfillSamples: samples,
-			Cursor:          cursor,
-		})
+		hour := hourOfReadings(start.Add(time.Duration(batch) * time.Hour))
+		sendControl(t, stream, hour)
 		ack := awaitControl(t, stream, protocol.MsgMetricBackfillAck)
-		require.Equal(t, cursor, ack.Cursor, "the answer names the batch it confirms")
+		require.Equal(t, hour.Cursor, ack.Cursor, "the answer names the batch it confirms")
+	}
+}
+
+// arrive connects a seeded machine of the site and registers it with the capabilities given; leave
+// closes its connection.
+func (e *catchUpEnv) arrive(t *testing.T, ctx context.Context, siteID uuid.UUID,
+	capabilities ...protocol.AgentCapability,
+) (stream *quic.Stream, leave func()) {
+	t.Helper()
+	deviceID := uuid.New()
+	e.seedDevice(t, deviceID, siteID)
+	tlsCert := machinecert.Issue(t, e.issuer, deviceID)
+	conn, err := quic.DialAddr(ctx, e.addr, machinecert.ClientTLS(e.certMgr, tlsCert), &quic.Config{
+		MaxIdleTimeout: 30 * time.Second,
+	})
+	require.NoError(t, err)
+	stream, err = conn.OpenStreamSync(ctx)
+	require.NoError(t, err)
+
+	performClientHandshake(t, stream, tlsCert.Certificate[0])
+	sendControl(t, stream, &protocol.ControlMessage{
+		Type:         protocol.MsgAgentRegister,
+		Capabilities: capabilities,
+		Hostname:     "catch-up-host",
+		OS:           "linux",
+		Arch:         "amd64",
+		Version:      "0.1.0",
+	})
+	return stream, func() { _ = conn.CloseWithError(0, "caught up") }
+}
+
+// hourOfReadings is one catch-up batch: an hour of one reading a minute from start.
+func hourOfReadings(start time.Time) *protocol.ControlMessage {
+	samples := make([]protocol.BackfillSample, catchUpReadingsPerBatch)
+	for i := range samples {
+		at := start.Add(time.Duration(i) * time.Minute)
+		samples[i] = protocol.BackfillSample{Name: "cpu.total", TS: at.Unix(), Value: float64(i)}
+	}
+	return &protocol.ControlMessage{
+		Type:            protocol.MsgMetricBackfillBatch,
+		Tier:            protocol.BackfillTierRecent60s,
+		BackfillSamples: samples,
+		Cursor:          samples[len(samples)-1].TS,
 	}
 }
 

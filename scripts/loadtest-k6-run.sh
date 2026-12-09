@@ -5,6 +5,8 @@
 # Environment:
 #   LOADTEST_TECHNICIANS  the accounts a sign-in step wrote for the scenario
 #   LOADTEST_ADMIN_EMAIL, LOADTEST_ADMIN_PASSWORD  the administrator a log-pages sign-in acts as
+#   LOADTEST_WALK_FROM_PHASE  the phase the walk goes on from (default: the first)
+#   LOADTEST_K6_STOPPED_AT_BREAK  a file whose presence says an interrupt was the ladder's break
 #
 # Usage:
 #   loadtest-k6-run.sh <scenario-name> <script-path>
@@ -17,16 +19,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 K6_BIN="${K6_BIN:-k6}"
 K6_THRESHOLDS_FAILED=99
+# k6 exits 105 when a signal stopped it, after writing its summary export.
+K6_EXTERNAL_ABORT=105
 
 usage() {
   echo "usage: $0 <scenario-name> <script-path>" >&2
   echo "       $0 --sign-in <scenario-name> <accounts-path>" >&2
 }
 
-# walk prints the profile's walk from `elapsed` seconds in.
+# walk prints the profile's walk from `elapsed` seconds in, counted from the phase it goes on from.
 walk() { # elapsed
   profile_phases \
-    "${LOADTEST_PROFILE:?LOADTEST_PROFILE must name the profile whose load this offers}" "$1"
+    "${LOADTEST_PROFILE:?LOADTEST_PROFILE must name the profile whose load this offers}" "$1" \
+    "${LOADTEST_WALK_FROM_PHASE:-}"
 }
 
 # sign_in signs the scenario's technicians in, sized over the whole walk, and keeps their accounts
@@ -91,6 +96,13 @@ main() {
     "${signed_in[@]}" \
     "$script" || status=$?
 
+  # A run stopped where the ladder gave keeps its summary under a name the trend does not read.
+  if [ "$status" -eq "$K6_EXTERNAL_ABORT" ] && [ -n "${LOADTEST_K6_STOPPED_AT_BREAK:-}" ] \
+    && [ -e "$LOADTEST_K6_STOPPED_AT_BREAK" ] && [ -s "$export_path" ]; then
+    mv "$export_path" "$summary_dir/$scenario-ladder.json"
+    echo "k6 scenario $scenario stopped where the ladder gave; its summary is $summary_dir/$scenario-ladder.json"
+    return 0
+  fi
   if [ "$status" -eq "$K6_THRESHOLDS_FAILED" ]; then
     rm -f "$export_path"
     echo "::error::k6 scenario $scenario failed one of its own marks, but these scripts declare none: the profile holds every limit. Its summary export is discarded." >&2

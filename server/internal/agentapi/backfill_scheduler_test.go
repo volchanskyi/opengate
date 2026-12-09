@@ -35,7 +35,7 @@ func testScheduler() (*BackfillScheduler, *atomic.Value, *time.Time) {
 	clock, cur := fixedClock()
 	var fill atomic.Value
 	fill.Store(0.0)
-	s := NewBackfillScheduler(schedCfg(), clock, nil, func() float64 { return fill.Load().(float64) })
+	s := NewBackfillScheduler(schedCfg(), clock, nil, func() float64 { return fill.Load().(float64) }, nil)
 	return s, &fill, cur
 }
 
@@ -127,6 +127,26 @@ func TestANilSchedulerAdmitsNothing(t *testing.T) {
 	assert.Equal(t, Refused, s.Admit(batch(uuid.New(), uuid.New(), "k", 1, nil)).Verdict)
 	assert.Zero(t, s.ActiveCount())
 	s.Release(uuid.New())
+}
+
+func TestACatchUpBatchWaitsWhileAMachineWaitsToSignIn(t *testing.T) {
+	clock, _ := fixedClock()
+	var signInsWaiting atomic.Bool
+	signInsWaiting.Store(true)
+	s := NewBackfillScheduler(schedCfg(), clock, nil, nil, signInsWaiting.Load)
+	customer, machine := uuid.New(), uuid.New()
+
+	turn := s.RequestSlot(machine, customer)
+	assert.Positive(t, turn.Rate, "the turn is granted while machines wait")
+	held := sendFull(s, machine, customer, "rollup1m:60", nil)
+	assert.Equal(t, Refused, held.Verdict)
+	assert.Equal(t, BackfillBusy, held.Reason)
+	assert.Equal(t, uint32(minRetryAfter.Seconds()), held.RetryAfter, "the empty queue's wait")
+	assert.Zero(t, s.ActiveCount())
+
+	signInsWaiting.Store(false)
+	assert.Equal(t, Admitted, sendFull(s, machine, customer, "rollup1m:60", nil).Verdict,
+		"the batch goes once the line is empty")
 }
 
 func TestAMachineWithABatchInFlightIsToldToWait(t *testing.T) {

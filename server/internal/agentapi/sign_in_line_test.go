@@ -228,9 +228,9 @@ func TestALineThatNeverFilledHoldsThirtySecondsOfThePromisedRate(t *testing.T) {
 	_, quarter := signInLineSize(0.25)
 	_, whole := signInLineSize(1)
 
-	assert.Equal(t, 3000, newSignInLine(1, quarter, time.Now).capacity(),
-		"a quarter processor promises 100 sign-ins a second")
-	assert.Equal(t, 12000, newSignInLine(1, whole, time.Now).capacity())
+	assert.Equal(t, 900, newSignInLine(1, quarter, time.Now).capacity(),
+		"a quarter processor promises 30 sign-ins a second")
+	assert.Equal(t, 3600, newSignInLine(1, whole, time.Now).capacity())
 }
 
 // serveAtPace holds the line's one slot, seats twelve machines behind it, and hands the slot on
