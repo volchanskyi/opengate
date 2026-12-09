@@ -74,10 +74,7 @@ understands it. Azure IoT Hub queues a burst at its rate and refuses only when t
 queue is full; HiveMQ caps handshakes in progress; Netdata spaces sign-ins a set
 time apart, which costs every turned-away child a new handshake.
 
-**While machines wait, the console's requests and the fleet's catch-up wait too.**
-Catch-up batches are told to come back
-([ADR-044](./ADR-044-telemetry-ingest.md)).
-A signed-in console
+**While machines wait, the console's requests wait too.** A signed-in console
 request takes one of a few places, sized per processor of the same share
 ([`console_line.go`](../../server/internal/api/console_line.go)), while any
 machine waits in the line; with none waiting, nothing limits it. Public routes,
@@ -122,5 +119,4 @@ signed in 3.2 machines a second while technicians worked: the console still took
 37% of the processor, 29% of it decoding every machine's health rate for each fleet
 page, catch-up 25% and garbage collection 10%, leaving sign-ins about 5%. Each
 tenant's health rates are read once for every page within 30 s
-([ADR-044](./ADR-044-telemetry-ingest.md)),
-and catch-up waits for the line.
+([ADR-044](./ADR-044-telemetry-ingest.md)), and catch-up runs beside the line.

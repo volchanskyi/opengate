@@ -18,8 +18,6 @@ type BackfillScheduler struct {
 	now      func() time.Time
 	headroom func() float64
 	fill     func() float64
-	// signInsWaiting reports a machine waiting to sign in, which holds every catch-up batch back.
-	signInsWaiting func() bool
 
 	grants map[uuid.UUID]grant
 	// soonest is at or before every grant's deadline, so nothing expires before it.
@@ -41,11 +39,9 @@ type grant struct {
 	customer uuid.UUID
 }
 
-// NewBackfillScheduler builds a scheduler on a clock, headroom in 0..1, the catch-up queue's fill
-// and the sign-in line's waiting report; nil is the wall clock, full headroom, no fill, no wait.
-func NewBackfillScheduler(cfg BackfillSchedulerConfig, now func() time.Time, headroom, fill func() float64,
-	signInsWaiting func() bool,
-) *BackfillScheduler {
+// NewBackfillScheduler builds a scheduler with an injectable clock, a headroom signal in 0..1 and
+// the catch-up queue's fill; nil selects the wall clock, full headroom and an empty queue.
+func NewBackfillScheduler(cfg BackfillSchedulerConfig, now func() time.Time, headroom, fill func() float64) *BackfillScheduler {
 	if now == nil {
 		now = time.Now
 	}
@@ -55,20 +51,16 @@ func NewBackfillScheduler(cfg BackfillSchedulerConfig, now func() time.Time, hea
 	if fill == nil {
 		fill = func() float64 { return 0 }
 	}
-	if signInsWaiting == nil {
-		signInsWaiting = func() bool { return false }
-	}
 	return &BackfillScheduler{
-		cfg:            cfg,
-		now:            now,
-		headroom:       headroom,
-		fill:           fill,
-		signInsWaiting: signInsWaiting,
-		grants:         make(map[uuid.UUID]grant),
-		inflight:       make(map[uuid.UUID]*CatchUpBatch),
-		customers:      make(map[uuid.UUID]*customerTurns),
-		drainRate:      float64(cfg.BaseBudgetSamplesPerSec * encodedReadingBytes),
-		drainedSince:   now(),
+		cfg:          cfg,
+		now:          now,
+		headroom:     headroom,
+		fill:         fill,
+		grants:       make(map[uuid.UUID]grant),
+		inflight:     make(map[uuid.UUID]*CatchUpBatch),
+		customers:    make(map[uuid.UUID]*customerTurns),
+		drainRate:    float64(cfg.BaseBudgetSamplesPerSec * encodedReadingBytes),
+		drainedSince: now(),
 	}
 }
 
@@ -99,8 +91,8 @@ func (s *BackfillScheduler) RequestSlot(machine, customer uuid.UUID) BackfillDec
 	return BackfillDecision{Rate: s.rate(), Deadline: deadline.Unix()}
 }
 
-// Admit decides one batch, held while a machine waits to sign in. An admitted batch holds its place
-// until Complete; a nil scheduler admits nothing.
+// Admit decides one batch. An admitted batch holds its place until Complete; a nil scheduler
+// admits nothing.
 func (s *BackfillScheduler) Admit(b CatchUpBatch) BackfillAdmission {
 	if s == nil {
 		return BackfillAdmission{Reason: BackfillNoGrant, RetryAfter: uint32(minRetryAfter.Seconds())}
@@ -123,9 +115,6 @@ func (s *BackfillScheduler) Admit(b CatchUpBatch) BackfillAdmission {
 	}
 	s.updateMode()
 	turns := s.customers[g.customer]
-	if s.signInsWaiting() {
-		return s.refuse(turns, b.Device, BackfillBusy)
-	}
 	if !s.fits(turns, b) {
 		if s.throttled {
 			turns.join(b.Device)
