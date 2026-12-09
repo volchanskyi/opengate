@@ -149,7 +149,6 @@ func NewAgentServer(cfg AgentServerConfig) *AgentServer {
 		discovery:      newDiscoveryLine(discoveryStoresAtOnce),
 		relay:          cfg.Relay,
 		notifier:       cfg.Notifier,
-		scheduler:      NewBackfillScheduler(DefaultBackfillSchedulerConfig(), nil, nil, catchUpFill(cfg.Telemetry)),
 		alertRules:     resolveAlertRuleProvider(cfg.AlertRules),
 		customers:      cfg.Customers,
 		alertStore:     cfg.AlertStore,
@@ -169,6 +168,8 @@ func NewAgentServer(cfg AgentServerConfig) *AgentServer {
 		receive:        newReceiveBudget(receiveBudgetFor(debug.SetMemoryLimit(-1))),
 		line:           newSignInLineFor(cfg.ProcessorShare, cfg.Metrics),
 	}
+	s.scheduler = NewBackfillScheduler(DefaultBackfillSchedulerConfig(), nil, nil, catchUpFill(cfg.Telemetry),
+		s.MachinesWaiting)
 	if cfg.Issuer != nil {
 		s.renewals = &renewals{
 			cert:            cfg.Cert,

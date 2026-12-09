@@ -45,7 +45,7 @@ func ingestConn(t *testing.T, tenant uuid.UUID, writer ReadingWriter, capable bo
 		stream:    &buf,
 		codec:     &protocol.Codec{},
 		telemetry: writer,
-		scheduler: NewBackfillScheduler(DefaultBackfillSchedulerConfig(), nil, nil, nil),
+		scheduler: NewBackfillScheduler(DefaultBackfillSchedulerConfig(), nil, nil, nil, nil),
 		logger:    testLogger(),
 	}
 	ac.scheduler.RequestSlot(ac.DeviceID, ac.customer())
@@ -71,7 +71,7 @@ func readReply(t *testing.T, ac *AgentConn, buf *bytes.Buffer) *protocol.Control
 
 func TestHandleRequestBackfillSlot_GrantsAndBooksNoPlace(t *testing.T) {
 	clock, _ := fixedClock()
-	s := NewBackfillScheduler(schedCfg(), clock, func() float64 { return 1.0 }, nil)
+	s := NewBackfillScheduler(schedCfg(), clock, func() float64 { return 1.0 }, nil, nil)
 	tenant := uuid.New()
 	ac, buf := backfillConn(t, s, tenant, true)
 
@@ -88,7 +88,7 @@ func TestHandleRequestBackfillSlot_GrantsAndBooksNoPlace(t *testing.T) {
 
 func TestHandleRequestBackfillSlot_GrantsWhileTheQueueIsFull(t *testing.T) {
 	clock, _ := fixedClock()
-	s := NewBackfillScheduler(schedCfg(), clock, func() float64 { return 1.0 }, func() float64 { return 1 })
+	s := NewBackfillScheduler(schedCfg(), clock, func() float64 { return 1.0 }, func() float64 { return 1 }, nil)
 	ac, buf := backfillConn(t, s, uuid.New(), true)
 
 	require.NoError(t, ac.handleRequestBackfillSlot(&protocol.ControlMessage{Type: protocol.MsgRequestBackfillSlot}))
@@ -98,7 +98,7 @@ func TestHandleRequestBackfillSlot_GrantsWhileTheQueueIsFull(t *testing.T) {
 
 func TestHandleRequestBackfillSlot_IgnoredWithoutCapability(t *testing.T) {
 	clock, _ := fixedClock()
-	s := NewBackfillScheduler(schedCfg(), clock, func() float64 { return 1.0 }, nil)
+	s := NewBackfillScheduler(schedCfg(), clock, func() float64 { return 1.0 }, nil, nil)
 	ac, buf := backfillConn(t, s, uuid.New(), false)
 
 	require.NoError(t, ac.handleRequestBackfillSlot(&protocol.ControlMessage{

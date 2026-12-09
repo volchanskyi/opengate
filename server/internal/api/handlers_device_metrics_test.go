@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/volchanskyi/opengate/server/internal/db"
+	"github.com/volchanskyi/opengate/server/internal/dbtx"
 	"github.com/volchanskyi/opengate/server/internal/device"
 	"github.com/volchanskyi/opengate/server/internal/telemetry"
 )
@@ -25,14 +26,16 @@ type fakeMetricsReader struct {
 	rangeErr      error
 	instantTenant uuid.UUID
 	instant       []telemetry.InstantValue
-	instantErr    error
-	instantSeen   int
-	bands         telemetry.BandCounts
-	bandsTenant   uuid.UUID
-	bandsWatch    float64
-	bandsAnom     float64
-	bandsErr      error
-	bandsSeen     int
+	// instantFor answers each tenant with its own rates where a test sets it.
+	instantFor  map[uuid.UUID][]telemetry.InstantValue
+	instantErr  error
+	instantSeen int
+	bands       telemetry.BandCounts
+	bandsTenant uuid.UUID
+	bandsWatch  float64
+	bandsAnom   float64
+	bandsErr    error
+	bandsSeen   int
 }
 
 func (f *fakeMetricsReader) QueryRange(_ context.Context, tenantID uuid.UUID, rq telemetry.RangeQuery) ([]telemetry.RangeSeries, error) {
@@ -60,6 +63,9 @@ func (f *fakeMetricsReader) QueryInstantLookback(_ context.Context, tenantID uui
 	f.instantSeen++
 	if f.instantErr != nil {
 		return nil, f.instantErr
+	}
+	if f.instantFor != nil {
+		return f.instantFor[tenantID], nil
 	}
 	return f.instant, nil
 }
@@ -281,6 +287,54 @@ func TestEnrichAnomalyRates(t *testing.T) {
 	assert.InDelta(t, 0.42, float64(*devices[0].AnomalyRate), 1e-6)
 	assert.Nil(t, devices[1].AnomalyRate, "device without a sample stays unset")
 	assert.Equal(t, 1, fake.instantSeen)
+}
+
+// rateOf is one machine's anomaly rate as the time-series store answers it.
+func rateOf(machine uuid.UUID, rate float64) []telemetry.InstantValue {
+	return []telemetry.InstantValue{{Labels: map[string]string{"device_id": machine.String()}, Value: rate}}
+}
+
+// badgeOf reads one machine's badge the way the fleet list does.
+func badgeOf(t *testing.T, ctx context.Context, srv *Server, machine uuid.UUID) float32 {
+	t.Helper()
+	devices := []Device{{Id: machine}}
+	srv.enrichAnomalyRates(ctx, devices)
+	require.NotNil(t, devices[0].AnomalyRate)
+	return *devices[0].AnomalyRate
+}
+
+func TestTheBadgeIsReadAgainOnceItsReadingIsThirtySecondsOld(t *testing.T) {
+	t.Parallel()
+	srv, clock := newClockedServer(t)
+	machine := uuid.New()
+	fake := &fakeMetricsReader{instant: rateOf(machine, 0.1)}
+	srv.telemetryReader = fake
+	ctx := testTenantContext(t)
+
+	assert.InDelta(t, 0.1, badgeOf(t, ctx, srv, machine), 1e-6)
+	fake.instant = rateOf(machine, 0.7)
+	clock.advance(29 * time.Second)
+	assert.InDelta(t, 0.1, badgeOf(t, ctx, srv, machine), 1e-6, "every page shares a reading under 30 s old")
+	assert.Equal(t, 1, fake.instantSeen)
+
+	clock.advance(2 * time.Second)
+	assert.InDelta(t, 0.7, badgeOf(t, ctx, srv, machine), 1e-6, "an older reading is read again")
+	assert.Equal(t, 2, fake.instantSeen)
+}
+
+func TestEachTenantsBadgesComeFromItsOwnReading(t *testing.T) {
+	t.Parallel()
+	srv, _ := newClockedServer(t)
+	contoso, fabrikam := uuid.New(), uuid.New()
+	machine := uuid.New()
+	srv.telemetryReader = &fakeMetricsReader{instantFor: map[uuid.UUID][]telemetry.InstantValue{
+		contoso:  rateOf(machine, 0.2),
+		fabrikam: rateOf(machine, 0.9),
+	}}
+
+	assert.InDelta(t, 0.2, badgeOf(t, dbtx.WithTenant(t.Context(), contoso, false), srv, machine), 1e-6)
+	assert.InDelta(t, 0.9, badgeOf(t, dbtx.WithTenant(t.Context(), fabrikam, false), srv, machine), 1e-6,
+		"a second tenant's page never reads the first tenant's rates")
 }
 
 func TestEnrichAnomalyRatesBestEffort(t *testing.T) {

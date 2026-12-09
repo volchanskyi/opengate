@@ -60,6 +60,10 @@ func CheckRoomToContinue(limits Safety, reading NodeReading) error {
 // scripts/loadtest-quic-incluster.sh reads it.
 const walkStartedAnnouncement = "Walk started at"
 
+// ladderGaveAnnouncement is printed once when a ladder gives, naming the rung, the phase the walk
+// goes on from and the second it does; scripts/loadtest-k6-alongside.sh restarts k6 on it.
+const ladderGaveAnnouncement = "Ladder gave at"
+
 // RunPhasesWatched walks a profile and stops the moment the machine it shares
 // goes past what the profile said it would accept.
 func RunPhasesWatched(profile *Profile, fleet Fleet, clock Clock, read SafetyReader, readings PhaseReadings) ([]PhaseResult, error) {
@@ -109,8 +113,23 @@ func RunPhasesWatched(profile *Profile, fleet Fleet, clock Clock, read SafetyRea
 		if profile.GaveOut != nil && result.OfferedConnectedAgents > highest {
 			highest = result.OfferedConnectedAgents
 			gave = gaveOutBecause(*profile.GaveOut, result) != ""
+			if gave {
+				announceWalkOn(profile, i, highest, clock)
+			}
 		}
 	}
 	markFleetOnline(results, fleet, timed)
 	return results, nil
+}
+
+// announceWalkOn prints the ladder's break and the first phase below its highest rung that the walk
+// goes on to, so the technicians leave the overload with the machines.
+func announceWalkOn(profile *Profile, gaveAt, highest int, clock Clock) {
+	for _, next := range profile.Phases[gaveAt+1:] {
+		if next.ConnectedAgents <= highest {
+			fmt.Printf("%s %s; walking on from %s at %d\n",
+				ladderGaveAnnouncement, profile.Phases[gaveAt].Name, next.Name, clock.Now().Unix())
+			return
+		}
+	}
 }

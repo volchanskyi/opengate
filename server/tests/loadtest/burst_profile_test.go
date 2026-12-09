@@ -57,4 +57,19 @@ func TestTheBurstProfileHoldsTheNightToBothCases(t *testing.T) {
 		require.NotNil(t, gate.Min, measurement)
 		assert.InDelta(t, floor, *gate.Min, 0, measurement)
 	}
+	rate := burstGate(t, p, "quic/online/return|sign_ins_per_second")
+	assert.False(t, rate.Blocking, "the burst reports the rate and the catch-up night holds it")
+	require.NotNil(t, rate.Min, "thirty returning machines a second")
+	assert.InDelta(t, 30, *rate.Min, 0)
+}
+
+func burstGate(t *testing.T, p *Profile, measurement string) Gate {
+	t.Helper()
+	for _, gate := range p.Gates {
+		if gate.Measurement() == measurement {
+			return gate
+		}
+	}
+	t.Fatalf("the burst holds no limit on %s", measurement)
+	return Gate{}
 }

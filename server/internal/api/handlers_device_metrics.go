@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,10 +26,47 @@ const (
 	// anomalyBadgeLookback is the window of last_over_time for the badge's anomaly rate; the
 	// summary is low-rate, so an instant query at now can miss a recent sample.
 	anomalyBadgeLookback = 10 * time.Minute
+	// anomalyBadgeShared is how long one tenant's reading of the rates serves every page showing a
+	// badge, so the whole tenant is read at most twice a minute however many pages open.
+	anomalyBadgeShared = 30 * time.Second
 )
 
-// enrichAnomalyRates fills each device's AnomalyRate from one tenant-scoped instant query.
-// It is best-effort: with telemetry disabled, no tenant or a failed query the field stays unset.
+// badgeReadings keeps each tenant's latest anomaly rates by machine with the time they were read;
+// its zero value is ready to use.
+type badgeReadings struct {
+	mu       sync.Mutex
+	byTenant map[uuid.UUID]badgeReading
+}
+
+// badgeReading is one tenant's anomaly rates by machine and the time they were read.
+type badgeReading struct {
+	at    time.Time
+	rates map[uuid.UUID]float32
+}
+
+// fresh returns the tenant's rates when they were read under anomalyBadgeShared before now.
+func (b *badgeReadings) fresh(tenant uuid.UUID, now time.Time) (map[uuid.UUID]float32, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	reading, ok := b.byTenant[tenant]
+	if !ok || now.Sub(reading.at) >= anomalyBadgeShared {
+		return nil, false
+	}
+	return reading.rates, true
+}
+
+// keep stores the tenant's rates as read at now; readers share the map and never write to it.
+func (b *badgeReadings) keep(tenant uuid.UUID, now time.Time, rates map[uuid.UUID]float32) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.byTenant == nil {
+		b.byTenant = make(map[uuid.UUID]badgeReading)
+	}
+	b.byTenant[tenant] = badgeReading{at: now, rates: rates}
+}
+
+// enrichAnomalyRates fills each device's AnomalyRate from the tenant's shared reading; with
+// telemetry disabled, no tenant or a failed read the field stays unset.
 func (s *Server) enrichAnomalyRates(ctx context.Context, devices []Device) {
 	if s.telemetryReader == nil || len(devices) == 0 {
 		return
@@ -37,23 +75,37 @@ func (s *Server) enrichAnomalyRates(ctx context.Context, devices []Device) {
 	if !ok {
 		return
 	}
-	vals, err := s.telemetryReader.QueryInstantLookback(ctx, tenant.TenantID, metricNodeAnomalyRate, nil, time.Now(), anomalyBadgeLookback)
+	rates, err := s.anomalyRates(ctx, tenant.TenantID)
 	if err != nil {
 		s.logger.WarnContext(ctx, "anomaly-rate badge query failed", "error", err)
 		return
 	}
-	byDevice := make(map[string]float64, len(vals))
-	for _, v := range vals {
-		if id := v.Labels[metricDeviceIDLabel]; id != "" {
-			byDevice[id] = v.Value
-		}
-	}
 	for i := range devices {
-		if rate, found := byDevice[devices[i].Id.String()]; found {
-			r := float32(rate)
-			devices[i].AnomalyRate = &r
+		if rate, found := rates[devices[i].Id]; found {
+			devices[i].AnomalyRate = &rate
 		}
 	}
+}
+
+// anomalyRates returns the tenant's shared reading, read again for every machine in one instant
+// query once it is anomalyBadgeShared old.
+func (s *Server) anomalyRates(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID]float32, error) {
+	readAt := s.now()
+	if rates, ok := s.badges.fresh(tenantID, readAt); ok {
+		return rates, nil
+	}
+	vals, err := s.telemetryReader.QueryInstantLookback(ctx, tenantID, metricNodeAnomalyRate, nil, time.Now(), anomalyBadgeLookback)
+	if err != nil {
+		return nil, err
+	}
+	rates := make(map[uuid.UUID]float32, len(vals))
+	for _, v := range vals {
+		if id, parseErr := uuid.Parse(v.Labels[metricDeviceIDLabel]); parseErr == nil {
+			rates[id] = float32(v.Value)
+		}
+	}
+	s.badges.keep(tenantID, readAt, rates)
+	return rates, nil
 }
 
 // GetDeviceMetrics implements StrictServerInterface, returning column-oriented downsampled

@@ -186,6 +186,11 @@ machine it lost — the gap between the level asked for and the level connected 
 the finding — so the ladder empties its fleet and dials the opening load again
 rather than holding what the top rung left of it. That recovery is the ladder's
 measured phase, so its technicians and its levels say whether the system came back.
+The technicians leave the overload with the machines: the harness says when its
+ladder gives, and k6 stops there and starts again for the phases the harness still
+walks, its first run's summary kept beside the bundle as `<scenario>-ladder.json`
+([`safety.go`](../../server/tests/loadtest/safety.go),
+[`loadtest-k6-alongside.sh`](../../scripts/loadtest-k6-alongside.sh)).
 
 The breakpoint family carries one thing the others do not: what counts as giving
 out. `gave_out` names an error rate, a wait time, or a share of the target's
@@ -530,6 +535,8 @@ in the gauntlet rather than in the nightly.
 keeps its summary export only when the run produced a measurement. A script
 exception does not, and its export is discarded so the handful of requests
 `setup()` managed never enters the trend the regression check compares against.
+A run stopped where a ladder gave keeps its export under the ladder's name, which
+no trend reads.
 k6's own failed-mark exit is an error that names the scenario: the scripts declare
 no mark that can fail, so one firing means a script has grown a limit that
 belongs in the profile.

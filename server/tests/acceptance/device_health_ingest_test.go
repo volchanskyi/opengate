@@ -153,6 +153,8 @@ func TestBothKindsOfHealthSummaryInOneBreathAreKept(t *testing.T) {
 
 	require.Eventuallyf(t, func() bool {
 		product.publishReadings()
+		// Every look comes after the half minute in which device lists share one reading of the rates.
+		product.Advance(31 * time.Second)
 		for _, listed := range admin.devices() {
 			if listed.ID == machine.DeviceID && listed.AnomalyRate != nil {
 				return *listed.AnomalyRate == 0.375
@@ -168,7 +170,7 @@ func TestBothKindsOfHealthSummaryInOneBreathAreKept(t *testing.T) {
 func (a *Technician) dropsCounted(reason string) float64 {
 	a.t.Helper()
 	prefix := fmt.Sprintf(`opengate_edge_telemetry_drops_total{reason=%q} `, reason)
-	for _, line := range strings.Split(a.platformInstrumentation(), "\n") {
+	for line := range strings.SplitSeq(a.platformInstrumentation(), "\n") {
 		if value, ok := strings.CutPrefix(line, prefix); ok {
 			count, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
 			require.NoError(a.t, err)

@@ -378,6 +378,12 @@ jobs:
             MERGE+=(--journeys "/tmp/perf-k6/$scenario.json")
           done
           scripts/loadtest-bundle-merge.sh "$PERF_BUNDLE_DIR/$LEG/bundle.json" "${MERGE[@]}"
+          # A ladder that gave stopped k6 there; that first run's summary travels beside the bundle.
+          for scenario in "${JOURNEY_SCENARIOS[@]}"; do
+            if [ -s "/tmp/perf-k6/$scenario-ladder.json" ]; then
+              cp "/tmp/perf-k6/$scenario-ladder.json" "$PERF_BUNDLE_DIR/$LEG/"
+            fi
+          done
 
       # The probe ran before the walk, so its readings reach the bundle whatever the walk did.
       - name: Fold the store probe's readings into the bundle

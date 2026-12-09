@@ -160,7 +160,10 @@ or in maintenance — the chart leaves that stretch empty instead of drawing a l
 across it. A line across a gap would assert measurements nobody took.
 
 The device grid and the dashboard carry only health badges, never per-device
-charts, so a large fleet list stays fast.
+charts, so a large fleet list stays fast. Every page shares one reading of the
+health rates, taken again once it is
+[half a minute](../../server/internal/api/handlers_device_metrics.go) old, so a
+badge can trail the device's newest summary by that long.
 
 ## Maintenance mode
 

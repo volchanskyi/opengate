@@ -212,7 +212,8 @@ type ServerConfig struct {
 	RelayPingInterval time.Duration
 	// ConsoleSessions stores console sign-ins; nil reads them from Store.
 	ConsoleSessions auth.ConsoleSessionRepository
-	// Clock is the time console sessions are judged by; nil reads the wall clock.
+	// Clock is the time console sessions and shared badge readings are judged by; nil reads the
+	// wall clock.
 	Clock func() time.Time
 	// LiveSessionRecheck is how often an open live connection's console session is checked.
 	// Zero selects defaultLiveSessionRecheck.
@@ -286,6 +287,7 @@ type Server struct {
 	pingInterval    time.Duration
 	lifetime        <-chan struct{}
 	consoleLine     *consoleLine
+	badges          badgeReadings
 }
 
 // resolveAuditHandlers returns cfg.AuditHandlers, or wraps cfg.Audit when only that is set.
@@ -582,7 +584,7 @@ func (s *Server) oapiAuthMiddleware() MiddlewareFunc {
 	}
 }
 
-// now reads the clock console sessions are judged by.
+// now reads the clock console sessions and shared badge readings are judged by.
 func (s *Server) now() time.Time {
 	return s.clock()
 }
