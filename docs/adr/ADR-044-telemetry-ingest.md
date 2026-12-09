@@ -74,18 +74,19 @@ of its write cache and takes them one at a time until 20%. The same batch arrivi
 twice while queued joins the first and is written once. Each answer is counted by
 kind in `opengate_edge_backfill_answers_total`.
 
-**Catch-up waits while any machine waits to sign in.** A batch arriving while a
-machine waits in the [sign-in line](./ADR-131-sign-in-line.md) is told to come back
-after the wait the catch-up queue gives, the answer a full queue gets
+**Catch-up runs beside the sign-in line.** A batch is admitted by its own queue
+whether or not machines wait in the [sign-in line](./ADR-131-sign-in-line.md), so a
+machine catches up as soon as it has signed in
 ([`backfill_scheduler.go`](../../server/internal/agentapi/backfill_scheduler.go)).
-The machine's turn is still granted, and live readings never wait. After a
-data-centre restart a customer's 4,000 machines come online first and their missing
-hour fills in after. The ARM catch-up night of 2026-12-06 read 13.6 sign-ins a
-second with catch-up running beside the whole return and the server throttled in
-16,161 of 16,193 periods. Datadog throttled its backlog after its 2023 outage so
-that old data would not preempt live data. A refused batch is still received and
-unpacked before its refusal, and with an empty queue the wait is one second, so
-each signed-in machine may send a batch a second while the line holds anyone.
+A batch told to come back is still received, unpacked and packed for the store
+before its answer, and the agent sends it again one to two seconds later for as
+long as it is told so
+([`backfill_loop.rs`](../../agent/crates/mesh-agent/src/backfill_loop.rs)), so
+holding every batch while anyone waits to sign in costs more than storing it. On
+the workstation's catch-up leg at a quarter processor, holding read 2,500 of 4,000
+machines signed in, 233 caught up and held batches taking up to 24% of the
+processor; admitting read all 4,000 signed in at 26.4 a second, every machine
+caught up within three minutes, and catch-up taking 5–9%.
 
 **A turn request with no answer is asked again.** The agent waits a minute and up
 to five seconds more for the answer to its request for a turn, then asks again for

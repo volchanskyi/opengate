@@ -54,7 +54,7 @@ func TestTelemetryDropIsCounted(t *testing.T) {
 
 func TestBackfillDecisionIsObserved(t *testing.T) {
 	clock, _ := fixedClock()
-	s := NewBackfillScheduler(schedCfg(), clock, func() float64 { return 1.0 }, nil, nil)
+	s := NewBackfillScheduler(schedCfg(), clock, func() float64 { return 1.0 }, nil)
 	ac, _ := backfillConn(t, s, uuid.New(), true)
 	m := appmetrics.NewMetrics(prometheus.NewRegistry())
 	ac.metrics = m
