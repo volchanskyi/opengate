@@ -311,6 +311,11 @@ to a second of its own jitter, and dials again
 ([`control_loop.rs`](../../agent/crates/mesh-agent/src/control_loop.rs)). Every
 agent understands it, so the server sends it with no capability check.
 
+While the line is full, a new dial is refused before its TLS handshake with QUIC's
+`CONNECTION_REFUSED` ([`sign_in_line.go`](../../server/internal/agentapi/sign_in_line.go)).
+The agent reads it as a server it could not reach and dials again on its own backoff
+([`control_loop.rs`](../../agent/crates/mesh-agent/src/control_loop.rs)).
+
 ### Request errors
 
 An agent that does not run a log or hardware request answers

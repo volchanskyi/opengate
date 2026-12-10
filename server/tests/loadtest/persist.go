@@ -14,8 +14,8 @@ const (
 	redialCap  = 30 * time.Second
 )
 
-// persistThrough redials a persistent machine until the run ends and any other once more; every
-// machine obeys each "come back later", which is neither a failed dial nor a redial.
+// persistThrough redials a persistent machine until the run ends, from the dial that got it in,
+// and any other once more; each "come back later" is obeyed, and is neither failure nor redial.
 func persistThrough(ctx context.Context, opts loadOptions, live func(context.Context) agentResult) agentResult {
 	res, told := liveThroughComeBacks(ctx, live)
 	if !opts.reconnect {
@@ -47,12 +47,25 @@ func persistThrough(ctx context.Context, opts loadOptions, live func(context.Con
 		told += toldAgain
 		res.redials++
 		res.err = again.err
-		if !again.arrivedAt.IsZero() {
+		switch {
+		case res.arrivedAt.IsZero():
+			res.retried = 1
+			arriveLate(&res, again)
+		case !again.arrivedAt.IsZero():
 			res.reconnected++
 		}
 	}
 	res.toldToComeBack = told
 	return res
+}
+
+// arriveLate gives a machine whose first dial never arrived the timings of the dial that got it
+// in, so the run counts it from that arrival.
+func arriveLate(res *agentResult, again agentResult) {
+	res.arrivedAt = again.arrivedAt
+	res.connectDur = again.connectDur
+	res.handshakeDur = again.handshakeDur
+	res.registerDur = again.registerDur
 }
 
 // comeBackJitter is the most the agent adds to the server's whole-second wait.

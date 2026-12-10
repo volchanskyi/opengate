@@ -6,7 +6,7 @@ name: Performance volume
 on:
   schedule:
     # The hour decides queue order: a scheduled run starts hours after the time it names.
-    - cron: '20 7 * * *'
+    - cron: '20 13 * * *'
   workflow_dispatch:
 
 concurrency:

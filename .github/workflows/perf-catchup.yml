@@ -6,7 +6,7 @@ name: Performance catch-up
 on:
   schedule:
     # The hour decides queue order: a scheduled run starts hours after the time it names.
-    - cron: '0 7 * * *'
+    - cron: '0 13 * * *'
   workflow_dispatch:
 
 concurrency:

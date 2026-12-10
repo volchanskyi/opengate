@@ -67,7 +67,7 @@ For every finding in this section, report **both** the source and the sink (e.g.
 make taint-web    # eslint with eslint-plugin-security + eslint-plugin-no-unsanitized
 ```
 
-PR 1 wires this through `web/eslint.security.config.js` (separate config so the rules do not yet fail `npm run lint`). PR 5 of the structural-testing rollout folds the plugins into the main `eslint.config.js` at `error` severity. Pre-PR 5, treat every `make taint-web` finding as if it were a CI failure — fix or document a trace before commit.
+`make taint-web` runs the plugins alone through [`eslint.security.config.js`](../../../web/eslint.security.config.js) in the gauntlet, and the main [`eslint.config.js`](../../../web/eslint.config.js) holds them at `error` severity, so a finding fails both.
 
 Rule IDs to call out by name in the audit report:
 - `no-unsanitized/property` — DOM property writes (`innerHTML`, `outerHTML`, `dangerouslySetInnerHTML`)

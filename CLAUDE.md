@@ -31,9 +31,9 @@ Developer docs start at [`docs/Home.md`](docs/Home.md); how they are kept:
 | Rule | Concern | Enforced by |
 |---|---|---|
 | [`rules/git.md`](.claude/rules/git.md) | branching (`dev` only), identity, commits, push | `pretooluse-git-commit-guard.sh`, `pretooluse-git-push-guard.sh` |
-| [`rules/tdd.md`](.claude/rules/tdd.md) | write failing test before source code | `pretooluse-tdd-gate.sh`, `pretooluse-bash-source-write-guard.sh` |
+| [`rules/tdd.md`](.claude/rules/tdd.md) | write failing test before product or infrastructure code | `pretooluse-tdd-gate.sh`, `pretooluse-bash-source-write-guard.sh` |
 | [`rules/tests-determinism.md`](.claude/rules/tests-determinism.md) | tests always run — no silent skips (Go/web/Rust) | `pretooluse-test-skip-guard.sh` |
-| [`rules/test-value.md`](.claude/rules/test-value.md) | a test asserts on the code that ships and restores what it patches; no test for a hook, skill or script; a harness unit test covers code of six or more paths | `pretooluse-test-value-guard.sh`, `test-value.test.sh`, `pretooluse-write-guard.sh`, `harness-test-check.py` |
+| [`rules/test-value.md`](.claude/rules/test-value.md) | a test asserts on the code that ships and restores what it patches; no test for a hook, skill or script; a harness unit test covers code of six or more paths, and the load-test kit holds none | `pretooluse-test-value-guard.sh`, `test-value.test.sh`, `pretooluse-write-guard.sh`, `harness-test-check.py` |
 | [`rules/assertion-determinism.md`](.claude/rules/assertion-determinism.md) | an assertion is not a pipeline — a match lost to `SIGPIPE` reads as a pass | `pipefail-sigpipe.test.sh` |
 | [`rules/refactor.md`](.claude/rules/refactor.md) | `/refactor`, then the gauntlet, whose full pass writes the record the commit needs, then the commit | `refactor-gate.sh`; `precommit-gauntlet.sh` writes the pass; commit guard and `git-pre-commit.sh` check both records; push guard reads the marker |
 | [`rules/nightly-review.md`](.claude/rules/nightly-review.md) | every session reads the timed runs and what CI, the image build and CD found first; no file change or commit until each has a written outcome | `session-start-nightly.sh`, the write guards, the commit guard |

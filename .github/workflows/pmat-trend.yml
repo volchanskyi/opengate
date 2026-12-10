@@ -5,7 +5,7 @@ name: PMAT Quality Trend
 
 on:
   schedule:
-    - cron: '0 4 * * *'  # after the 03:00 observability batch
+    - cron: '0 10 * * *'  # after the 09:00 observability batch
   workflow_dispatch:
 
 concurrency:

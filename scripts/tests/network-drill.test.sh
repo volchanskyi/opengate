@@ -52,7 +52,7 @@ if [ -f "$WORKFLOW" ]; then
   assert_contains "the workflow has a publishing job" "name:" "$publish_job"
   assert_lacks "the publish job names no environment, so GitHub never holds it" \
     "environment:" "$publish_job"
-  assert_contains "the nightly runs after the load test, on the same lease" "cron: '0 6 * * *'" "$wf"
+  assert_contains "the nightly runs after the load test, on the same lease" "cron: '0 12 * * *'" "$wf"
   assert_contains "the drill takes the staging namespace before touching it" \
     "staging-lease.sh acquire" "$wf"
   assert_contains "the drill gives the namespace back on every path" \

@@ -88,11 +88,12 @@ func TestASecondBatchWhileTheFirstIsQueuedIsToldToWait(t *testing.T) {
 	ac, buf := ingestConn(t, tenant, writer, true)
 	m := appmetrics.NewMetrics(prometheus.NewRegistry())
 	ac.metrics = m
-	require.NoError(t, ac.handleMetricBackfillBatch(tenantCtx(tenant), recentBatch(), 128))
+	first := recentBatch()
+	require.NoError(t, ac.handleMetricBackfillBatch(tenantCtx(tenant), first, 128))
 
-	next := recentBatch()
+	next := *first
 	next.Cursor++
-	require.NoError(t, ac.handleMetricBackfillBatch(tenantCtx(tenant), next, 128))
+	require.NoError(t, ac.handleMetricBackfillBatch(tenantCtx(tenant), &next, 128))
 
 	assert.Equal(t, protocol.MsgDeferBackfill, readReply(t, ac, buf).Type)
 	assert.InDelta(t, 1, promtestutil.ToFloat64(m.EdgeBackfillAnswersTotal.WithLabelValues("deferred_busy")), 0)
@@ -108,8 +109,9 @@ func TestTheSameBatchSentAgainOnANewConnectionIsWrittenOnceAndAnsweredThere(t *t
 	again.DeviceID = old.DeviceID
 	again.telemetry = writer
 
-	require.NoError(t, old.handleMetricBackfillBatch(tenantCtx(tenant), recentBatch(), 128))
-	require.NoError(t, again.handleMetricBackfillBatch(tenantCtx(tenant), recentBatch(), 128))
+	batch := recentBatch()
+	require.NoError(t, old.handleMetricBackfillBatch(tenantCtx(tenant), batch, 128))
+	require.NoError(t, again.handleMetricBackfillBatch(tenantCtx(tenant), batch, 128))
 	close(writer.block)
 
 	require.Eventually(t, func() bool {

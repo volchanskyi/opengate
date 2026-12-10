@@ -304,17 +304,18 @@ jobs:
             TECHNICIAN_SHARE=(scripts/loadtest-generator-share.sh --slice opengate-technicians.slice "$TECHNICIAN_CPUS" "$TECHNICIAN_MEMORY" --)
             TECHNICIAN_CGROUP=opengate.slice/opengate-technicians.slice
           fi
-          # The catch-up fleet is installed first and returns after an hour away, technicians beside it.
+          # The catch-up fleet is installed first and returns after an hour away, technicians beside it,
+          # and a machine refused at its dial redials as the agent does until the run ends.
           WALK=()
           DESCRIPTION="compose stack, $PERF_SERVER_CPUS processors"
           if [ "$CATCH_UP" = true ]; then
-            WALK=(-backfill-gap=1h -retry-deferred -enrol-first -live-every=60s)
+            WALK=(-backfill-gap=1h -retry-deferred -enrol-first -live-every=60s -reconnect)
             DESCRIPTION="compose stack, production's limits, $PERF_SERVER_CPUS processors"
           fi
-          # The burst's fleet is installed first too, returns sending its live minutes, and answers
-          # the log pages its technicians open.
+          # The burst's fleet is installed first too, returns sending its live minutes, answers the
+          # log pages its technicians open, and redials a refused dial as the agent does.
           if [ "$BURST" = true ]; then
-            WALK=(-enrol-first -live-every=60s -answer-log-pulls)
+            WALK=(-enrol-first -live-every=60s -answer-log-pulls -reconnect)
             DESCRIPTION="compose stack, production's limits, $PERF_SERVER_CPUS processors"
           fi
           read -ra JOURNEY_SCENARIOS <<<"$JOURNEYS"

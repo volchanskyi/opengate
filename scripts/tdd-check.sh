@@ -2,9 +2,9 @@
 # Classifies files for the hooks that enforce the TDD mandate.
 #
 # Usage:
-#   is-source <path>   exit 0 for a Go, Rust, TS or JS file that is neither a test nor generated
+#   is-source <path>   exit 0 for a product Go, Rust, TS or JS file, neither test nor generated
 #   is-code <path>     exit 0 for a Go, Rust, TS or JS file that is not generated; tests count
-#   has-test-change    exit 0 when the branch has a test-file change, committed or not
+#   has-test-change    exit 0 when the branch changes a product test, committed or not
 set -euo pipefail
 # shellcheck source=lib/harness-dirs.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/harness-dirs.sh"
@@ -13,14 +13,23 @@ SOURCE_EXT_RE='\.(go|rs|tsx?|jsx?)$'
 TEST_RE='(_test\.(go|rs)$|\.test\.(ts|tsx|js|jsx)$|_spec\.(ts|tsx|js|jsx)$|(^|/)tests/|(^|/)test/|(^|/)__tests__/|(^|/)e2e/)'
 GEN_RE='(openapi_gen\.go$|_gen\.go$|\.pb\.go$)'
 
+# The product and the infrastructure it runs on, the only code the TDD mandate covers.
+PRODUCT_RE='^(server|agent|web|deploy)/'
+
 # Harness code is neither source nor test: the TDD mandate asks no test of it.
+in_product() {
+  local path="${1#./}"
+  [[ "$path" =~ $PRODUCT_RE ]] || return 1
+  in_harness_dir "$path" && return 1
+  return 0
+}
+
 is_source() {
   local path="$1"
   [[ "$path" =~ $SOURCE_EXT_RE ]] || return 1
   [[ "$path" =~ $TEST_RE ]] && return 1
   [[ "$path" =~ $GEN_RE ]] && return 1
-  in_harness_dir "${path#./}" && return 1
-  return 0
+  in_product "$path"
 }
 
 # Test files count as code; only generated output is excluded.
@@ -94,6 +103,11 @@ has_test_change() {
     git ls-files --others --exclude-standard 2>/dev/null || true
   } | sort -u | grep -v '^$' || true)
 
+  local scoped="" file
+  while IFS= read -r file; do
+    in_product "$file" && scoped+="$file"$'\n'
+  done <<<"$files"
+  files="${scoped%$'\n'}"
   [ -n "$files" ] || return 1
   if grep -qE "$TEST_RE" <<<"$files"; then
     return 0
@@ -110,9 +124,9 @@ has_test_change() {
 usage() {
   cat >&2 <<'EOF'
 usage: tdd-check.sh <subcommand> [args]
-  is-source <path>     exit 0 if <path> is a source file (excludes tests), 1 otherwise
+  is-source <path>     exit 0 if <path> is a product source file (excludes tests), 1 otherwise
   is-code <path>       exit 0 if <path> is a code file (includes tests), 1 otherwise
-  has-test-change      exit 0 if the branch has any test-file change, 1 otherwise
+  has-test-change      exit 0 if the branch has a product test-file change, 1 otherwise
 EOF
   exit 2
 }

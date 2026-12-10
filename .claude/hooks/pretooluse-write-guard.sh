@@ -60,8 +60,14 @@ case "$path" in
     ;;
 esac
 
-# A script is fixed to do what it was built for; a test pinning its behaviour keeps a fault green.
+# The load-test kit is proven by the nightly legs that run it, so it holds no unit test. A script is
+# fixed to do what it was built for; a test pinning its behaviour keeps a fault green.
 if rel="$(project_relative_path "$path")"; then
+  case "$rel" in
+    server/tests/loadtest/*_test.go | server/tests/storeprobe/*_test.go | server/tests/cpubench/*_test.go)
+      block loadtest-test "Write/Edit refused: $rel is a unit test of the load-test kit, which holds none; the nightly legs that run it prove it. .claude/rules/test-value.md."
+      ;;
+  esac
   export HOOK_TOOL_INPUT_CONTENT HOOK_TOOL_INPUT_OLD_STRING HOOK_TOOL_INPUT_NEW_STRING
   export HOOK_TOOL_INPUT_REPLACE_ALL HOOK_TOOL_INPUT_EDITS
   reason="$(python3 "$(dirname "${BASH_SOURCE[0]}")/lib/script-test.py" "$tool" "$path" "$rel")"

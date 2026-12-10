@@ -62,6 +62,17 @@ that reads committed files outside its folder, or the server binary's packages,
 checks the repository and stays. The scanners that ask for tests skip the harness
 folders; PMAT still grades their code.
 
+**A test under `server/tests/` tests the product or the infrastructure it runs on.**
+The acceptance and integration tiers drive the server, the no-ship check reads what
+the shipped binary carries, and the VictoriaMetrics measurements run against a live
+store. A test of a test tool's own code, or of its own constants, goes.
+
+**The load-test kit holds no unit test.** The harness, the store probe and the
+processor bench carried 230 tests of their own code, never the server's. The nightly
+legs run the kit against a real server every night, and a fault in how it drives load
+or reads a run shows there as a red or empty leg, as a script's fault shows when it
+runs.
+
 **Assertion shape is not evidence of value, and grading by it deletes working
 tests.** Measured against the nightly breakage report, files with the most
 "weak-looking" assertions missed 5.8% of breakages and files with the fewest
@@ -85,6 +96,7 @@ leaves the repository changed fails.
 harness folders listed in [`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh).
 It read 674 harness tests: 235 call complex harness code, 13 check the
 repository, and the 426 others went, with three that ran the clean-up script on
-a stand-in database. PMAT scores all nine folders in under a tenth of a second.
+a stand-in database. It refuses any test in the load-test kit. PMAT scores all
+nine folders in under a tenth of a second.
 Sonar and the Go coverage floor read the server's test kits as test code, and
 the nightly mutation walk excludes every harness folder.

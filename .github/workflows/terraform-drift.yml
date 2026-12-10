@@ -5,7 +5,7 @@ name: terraform-drift
 
 on:
   schedule:
-    - cron: '0 3 * * *'  # nightly 03:00 UTC
+    - cron: '0 9 * * *'  # nightly 09:00 UTC
   workflow_dispatch: {}
 
 concurrency:

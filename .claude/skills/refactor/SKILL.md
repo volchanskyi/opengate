@@ -33,12 +33,11 @@ commit needs, then the commit.
    - In all three: run the test slice (the union of test files that import the changed symbols) before moving to the next refactor step. The full test suite is the final gate, not the per-step gate.
 3. **Strategize** — Describe the optimization strategy options you suggest
 4. **Divide and conquer** — Break the work into smaller, manageable subtasks. Address one logical unit at a time, review and test the changes, then move to the next step
-5. **Dead-code & unreachable-branch sweep** — Run `make dead-code` (clippy `-W dead_code`, staticcheck `U1000`, ts-prune) on the touched packages. For every finding, either remove it or justify it inline:
-   - Rust: remove the symbol, OR add `#[allow(dead_code)]` with a one-line comment stating the binding ([`code-comments.md`](../../rules/code-comments.md)).
-   - Go: remove, OR add a build-tag guard, OR add a test that exercises it. `staticcheck` U1000 has no inline-suppress; if removal is wrong, restructure so the call site exists.
-   - TypeScript: remove, OR mark the export `@internal` if it is intentionally unused at the boundary but kept for future restoration. Bare comments are not justification — the comment must name what would call this and when.
-   - Unreachable branches: `if false`, dead `match`/`switch` arms, code after `return`/`panic`. Remove all. Suppression here is never the right answer — the branch is either reachable (write a test) or not (delete it).
-6. **Test** — Thoroughly test the changes. Review tests with tester persona. Make use of negative testing. Add new tests and/or update existing ones as needed to maintain or increase test coverage. Re-evaluate existing tests for duplication. Remove unused tests. Make use of boundary value analysis and equivalence partitioning
+5. **Dead-code & unreachable-branch sweep** — Run `make dead-code` (clippy `-W dead_code`, staticcheck `U1000`, ts-prune) on the touched packages. Remove every finding. Where removal is wrong, restructure so a real call site exists:
+   - A test that only keeps unused code alive is a seam [`test-value.md`](../../rules/test-value.md) refuses.
+   - A suppression (`#[allow(dead_code)]`, `//nolint`, an `@internal` mark) needs Ivan's approval ([`sonarcloud.md`](../../rules/sonarcloud.md)).
+   - Unreachable branches: `if false`, dead `match`/`switch` arms, code after `return`/`panic`. Remove all. The branch is either reachable, and product code gets a test of it, or it is not, and it goes.
+6. **Test** — Thoroughly test the changes. Review tests with tester persona. Make use of negative testing. In the product and the infrastructure it runs on, add or update tests as needed to keep or raise coverage. Scripts, hooks, skills and the load-test kit get none ([`test-value.md`](../../rules/test-value.md)). Re-evaluate existing tests for duplication. Remove unused tests. Make use of boundary value analysis and equivalence partitioning
 7. **Finish** — from the repo root run `scripts/refactor-gate.sh finish`. It records
    the content the tidy-up left, which is the only content the next commit may
    carry: any edit after it, a new file included, starts the order over.
@@ -53,9 +52,9 @@ commit needs, then the commit.
   what restates the code, and keep each why as one short positive statement
 - Eliminate duplications, unused imports, and unused libraries
 - Apply industry best practices
-- Audit and fix lint/warning suppressions (`#[allow(...)]`, `//nolint:`, `eslint-disable`) — prefer
-  restructuring code to eliminate the root cause; keep suppressions only for genuine language
-  limitations or protocol requirements, always with clear justification comments
+- Audit lint/warning suppressions (`#[allow(...)]`, `//nolint:`, `eslint-disable`) — restructure
+  the code to remove the cause; a suppression stays or is added only with Ivan's approval
+  ([`sonarcloud.md`](../../rules/sonarcloud.md))
 
 ## Infrastructure Configs
 

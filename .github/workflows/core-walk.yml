@@ -16,7 +16,7 @@ on:
       - .github/workflows/core-walk.yml
   schedule:
     # The hour sets a place in the order, behind the weekday batch.
-    - cron: '30 6 * * *'
+    - cron: '30 12 * * *'
   workflow_dispatch:
 
 concurrency:
