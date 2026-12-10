@@ -93,7 +93,7 @@ Coverage % asserts which lines executed. **Mutation testing asserts which lines 
 
 ### 0.5a. Run the language-appropriate mutator
 
-Tools are wired into the Makefile (PR 1 of the structural-testing rollout):
+Tools are wired into the Makefile:
 
 ```bash
 make mutate-rust   # cargo-mutants on agent/ workspace
@@ -102,13 +102,9 @@ make mutate-web    # stryker on web/
 make mutate        # all three
 ```
 
-Tool install (one-time):
-
-```bash
-cargo install cargo-mutants
-go install github.com/go-gremlins/gremlins/cmd/gremlins@latest
-# stryker resolves via npx — no global install
-```
+Each `make` target installs its tool at the pinned version through
+[`require-tool.sh`](../../../scripts/require-tool.sh), which reads
+[`tool-versions.sh`](../../../scripts/lib/tool-versions.sh); stryker resolves through `npx`.
 
 ### 0.5b. Read the report by surviving-mutant location, not score
 
@@ -134,7 +130,7 @@ Some mutants survive because the line genuinely cannot be tested without restruc
 - **Go:** `server/.gremlins.yaml` — `exclude` rules
 - **Web:** `web/stryker.config.json` — `mutate` exclusions, justified per entry in `_mutate_justifications`
 
-A carve-out is acceptable only with a one-line justification next to the entry. "Platform shim, no test harness" is fine; an empty `exclude` is not. A file that *has* passing unit tests is not a carve-out candidate — excluding it hides the quality of those tests rather than admitting there is no harness.
+A carve-out is a last resort: it needs Ivan's approval and a one-line justification next to the entry ([`coverage-exclusions.md`](../../rules/coverage-exclusions.md)). "Platform shim, no test harness" is fine; an empty `exclude` is not. A file that *has* passing unit tests is not a carve-out candidate — excluding it hides the quality of those tests rather than admitting there is no harness.
 
 ### 0.5d. Write a mutant-killing test, not a coverage-chasing test
 
@@ -156,7 +152,7 @@ Coverage % becomes a sanity check: any package with <60% line coverage AND any s
 
 ### 0.5g. Where mutation is enforced
 
-Mutation testing runs **nightly** in [`mutation.yml`](../../../.github/workflows/mutation.yml) (`cron: 0 3 * * *`). It is far too slow for the merge path and stays nightly — its `gate` job is deliberately absent from `merge-to-main.needs[]`, and no finding should propose moving it there.
+Mutation testing runs **nightly** in [`mutation.yml`](../../../.github/workflows/mutation.yml). It is far too slow for the merge path and stays nightly — its `gate` job is deliberately absent from `merge-to-main.needs[]`, and no finding should propose moving it there.
 
 Enforcement is the nightly `gate` job, which fails the workflow red when the merged score regresses against the stored baseline. A new survivor therefore does not block the merge that introduced it; it turns the next nightly run red.
 
@@ -184,7 +180,7 @@ Read the coverage exclusion regex in `go-unit` job:
 grep -n 'coverage-prod\.out\|grep -v -E' .github/workflows/ci.yml
 ```
 
-Current exclusions typically include: `testutil`, `metrics`, `amt/transport/wsman`, `openapi_gen`. **Files in the exclusion regex can silently regress**. For each excluded path, check whether integration tests exist:
+The regex holds only test scaffolding and generated code ([`coverage-exclusions.md`](../../rules/coverage-exclusions.md)). **Files in the exclusion regex can silently regress**. For each excluded path, check whether integration tests exist:
 
 ```bash
 # Example
@@ -424,7 +420,7 @@ Table, one row per finding:
 | #   | Severity | Finding                                         | Section  | CI-caught?  |
 +-----+----------+-------------------------------------------------+----------+-------------+
 | 1   | CRITICAL | No E2E for session + terminal                   | 2b       | No          |
-| 2   | HIGH     | `amt/transport/wsman` excluded from coverage,   | 1b       | No          |
+| 2   | HIGH     | `internal/testpg` excluded from coverage,       | 1b       | No          |
 |     |          | no integration test either                      |          |             |
 | 3   | HIGH     | 8 cross-boundary ControlMessage variants lack   | 3b       | No          |
 |     |          | goldens                                         |          |             |

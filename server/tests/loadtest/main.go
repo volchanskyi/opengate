@@ -41,10 +41,11 @@ type agentResult struct {
 	// end time would measure the hold.
 	arrivedAt time.Time
 
-	// redials counts dials after a lost connection and reconnected the ones that succeeded.
+	// redials counts dials after a failed or lost connection, and reconnected those that brought
+	// back a machine that had arrived.
 	redials     int
 	reconnected int
-	// retried is 1 when the first dial never arrived and the machine dialled once more.
+	// retried is 1 when the first dial never arrived and the machine dialled again.
 	retried int
 	// toldToComeBack counts the times a full sign-in line told the machine to dial again later.
 	toldToComeBack int

@@ -5,7 +5,7 @@ name: Network Drill
 on:
   schedule:
     # Runs after the load test; both claim the staging namespace and the later arrival waits.
-    - cron: '0 6 * * *'
+    - cron: '0 12 * * *'
   workflow_dispatch:
     inputs:
       scenarios:

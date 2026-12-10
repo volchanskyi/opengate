@@ -74,6 +74,28 @@ understands it. Azure IoT Hub queues a burst at its rate and refuses only when t
 queue is full; HiveMQ caps handshakes in progress; Netdata spaces sign-ins a set
 time apart, which costs every turned-away child a new handshake.
 
+**A full line refuses a dial before its secure handshake.** While the line holds
+all it may, the machine port's connection hook answers each new dial with QUIC's
+`CONNECTION_REFUSED` before any certificate is read
+([`sign_in_line.go`](../../server/internal/agentapi/sign_in_line.go)). A machine
+turned away redials within its 0–30 s wait, and each redial paid a full handshake
+before the line could refuse it: on the workstation at 0.22 of a processor the
+handshake took 28–30% of the processor, its certificate and signature checks most of
+it, and the sign-in itself 2%. A slow processor keeps a slow pace, a short line and
+more redials, until the redials are all it does: a Neoverse-N2 rehearsal signed in
+1,630 of 4,000 machines with 245,523 come-backs. Refused before the handshake, the
+same rehearsal at 0.22 signed in all 4,000 in 148 s, 95% by 136 s against 220 s,
+27 a second, with the handshake at 1.5% of the processor and 5,235 machines turned
+away after it against 19,801. The refusal comes before the machine's certificate, so
+it cannot know the customer: customers take turns among the dials that got through,
+and a dial that got through while the line had room is still turned away after its
+handshake when the line filled meanwhile. The agent reads the refusal as a server
+it could not reach and redials with its own backoff, 1 s doubling to 30 s. `quic-go`
+queues at most four refusals to send and drops the rest; a machine whose refusal was
+dropped hears nothing and redials when its connection's 90 s idle limit runs out.
+Linux drops a connection request before its handshake when a listener's queue is
+full, and HiveMQ caps handshakes in progress, for the same reason.
+
 **While machines wait, the console's requests wait too.** A signed-in console
 request takes one of a few places, sized per processor of the same share
 ([`console_line.go`](../../server/internal/api/console_line.go)), while any
@@ -101,10 +123,14 @@ machine holds in the server.
 
 A returning machine waits connected, holding what a signed-in machine holds, so
 the line costs no more memory than everyone at once did. Each machine told to come back pays a secure
-handshake again on its return, and handshakes happen before the line. The waiting
-count and the turn-aways are published as `opengate_sign_in_line_waiting` and
-`opengate_sign_ins_turned_away_total`
+handshake again on its return; a dial while the line is full pays none. The waiting
+count, the turn-aways and the opening packets refused before a handshake are
+published as `opengate_sign_in_line_waiting`, `opengate_sign_ins_turned_away_total`
+and `opengate_sign_in_dial_packets_refused_total`, the last counting two for a
+greeting that carries a post-quantum key
 ([Metrics Reference](../architecture/Metrics-Reference.md#registration)). The
+catch-up and burst nights redial a refused machine as the agent does, until the run
+ends. The
 catch-up night holds the server to the rate
 ([`catch-up.yaml`](../../load/profiles/catch-up.yaml)). No setting tunes the line.
 

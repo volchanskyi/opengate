@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Names the harness unit tests that call no harness function with six or more paths through it.
+"""Names the harness unit tests that call no harness function with six or more paths through it,
+and every unit test in the load-test kit, which holds none.
 
 Usage:
   harness-test-check.py sweep <dir>...                  judge every test in each Go harness folder
@@ -12,7 +13,7 @@ of 30 leaves untested.
 
 Exit codes:
   0  every judged test calls a harness function of six or more paths
-  1  at least one judged test calls only glue
+  1  at least one judged test calls only glue, or the load-test kit holds a test
   2  PMAT is missing or could not score a folder
 """
 
@@ -24,6 +25,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib
 from pmat_functions import functions
 
 LIMIT = 6
+# The load-test kit is proven by the nightly legs that run it, so it holds no unit test.
+NO_TESTS = {"server/tests/loadtest", "server/tests/storeprobe", "server/tests/cpubench"}
 TEST_RE = re.compile(r"Test(?:[A-Z_0-9]|$)")
 TEST_BODY_RE = re.compile(r"^func (Test\w*)\(.*?^}", re.MULTILINE | re.DOTALL)
 # A call's name, and the identifier before its dot when it has one.
@@ -89,6 +92,10 @@ def sweep(folders):
     """Judges every test in each folder."""
     refused = []
     for folder in folders:
+        if os.path.normpath(folder) in NO_TESTS:
+            refused += [f"{os.path.join(folder, f)}: the load-test kit holds no unit test"
+                        for f in go_files(folder) if f.endswith("_test.go")]
+            continue
         shown = {os.path.normpath(os.path.join(folder, f)): os.path.join(folder, f)
                  for f in go_files(folder)}
         refused += judge(functions(folder, go_files(folder), shown), lambda fn: True)

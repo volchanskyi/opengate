@@ -169,7 +169,7 @@ For every finding in this section, report **both** the source and the sink (e.g.
 make taint-go    # gosec ./... with the rule set in server/.gosec.json
 ```
 
-Treat every gosec finding as a HIGH unless a trace shows the source is provably trusted (literal, env-only, or compile-time constant). Pre-PR 9, this is advisory; from PR 9 onwards it is a hard CI gate. Documenting findings as "won't fix" requires an explicit `// #nosec G<rule>` annotation with a justification — never with bare suppression.
+Treat every gosec finding as a HIGH unless a trace shows the source is provably trusted (literal, env-only, or compile-time constant). `make taint-go` runs in the gauntlet, so a finding fails the commit. A "won't fix" needs Ivan's approval and an explicit `// #nosec G<rule>` annotation with a justification ([`sonarcloud.md`](../../rules/sonarcloud.md)).
 
 **Ceiling (manual trace, required for any non-trivial handler):**
 

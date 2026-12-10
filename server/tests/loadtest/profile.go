@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -137,13 +135,6 @@ func ParseProfile(data []byte) (*Profile, error) {
 	sum := sha256.Sum256(data)
 	p.Digest = hex.EncodeToString(sum[:])[:12]
 	return &p, nil
-}
-
-// profileDir is the committed profile directory, resolved from this file's own
-// location so it is found whatever the working directory is.
-func profileDir() string {
-	_, filename, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(filename), "..", "..", "..", "load", "profiles")
 }
 
 // Validate reports every reason this profile could not produce a comparable run,

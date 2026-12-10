@@ -296,7 +296,7 @@ func (s *AgentServer) serve(ctx context.Context, port net.PacketConn) error {
 
 	quicCfg := machineQUICConfig(s.receive)
 
-	tr := &quic.Transport{Conn: port}
+	tr := &quic.Transport{Conn: port, ConnContext: s.refuseWhileLineFull}
 	defer tr.Close()
 
 	listener, err := tr.Listen(tlsCfg, quicCfg)

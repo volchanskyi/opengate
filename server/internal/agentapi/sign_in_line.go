@@ -12,11 +12,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/quic-go/quic-go"
 
 	appmetrics "github.com/volchanskyi/opengate/server/internal/metrics"
 )
 
-// errComeBackLater is a sign-in the line has no room for; the machine is told when to dial again.
+// errComeBackLater is a sign-in or a dial the full line has no room for.
 var errComeBackLater = errors.New("the sign-in line is full")
 
 const (
@@ -129,6 +130,25 @@ func (l *signInLine) room() int {
 // console's requests back so the returning fleet gets the processor first.
 func (s *AgentServer) MachinesWaiting() bool {
 	return s.line.waiting() > 0
+}
+
+// refuseWhileLineFull is the machine port's hook for each opening packet of a dial: while the line
+// is full the dial is refused before its encrypted setup, which costs more than the sign-in.
+func (s *AgentServer) refuseWhileLineFull(ctx context.Context, _ *quic.ClientInfo) (context.Context, error) {
+	if !s.line.full() {
+		return ctx, nil
+	}
+	if s.metrics != nil {
+		s.metrics.SignInDialPacketsRefusedTotal.Inc()
+	}
+	return ctx, errComeBackLater
+}
+
+// full reports whether the line holds as many as it may.
+func (l *signInLine) full() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.held >= l.room()
 }
 
 // waiting is how many sign-ins are in the line.

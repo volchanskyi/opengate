@@ -9,14 +9,18 @@ Test both scenarios: positive cases and error handling.
 ## How the gate works
 
 - The first `Write`/`Edit`/`MultiEdit` of a source file on a branch is blocked
-  until at least one test-file change exists on that branch — committed, staged,
-  unstaged, or untracked.
-- Once a test change exists anywhere on the branch, the gate is silent for the
-  rest of the branch's life.
+  until at least one test-file change of the product or its infrastructure exists
+  on that branch — committed, staged, unstaged, or untracked.
+- Once such a test change exists on the branch, the gate is silent for the rest of
+  the branch's life.
 - The gate judges only files inside the project, and reads the project's branch
   whatever directory the shell stands in.
+- The mandate covers the product and the infrastructure it runs on: `server/`,
+  `agent/`, `web/` and `deploy/`. Scripts, workflows, hooks, skills and the k6 scripts
+  are neither source nor test, so the gate asks no test of them, and a change to
+  their tests opens it for nothing.
 - The harness folders of [`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh) are
-  neither source nor test, so the gate asks no test of them
+  neither source nor test either
   ([`test-value.md`](test-value.md#a-harness-unit-test-covers-complex-harness-code)).
 - Classifier: [`scripts/tdd-check.sh`](../../scripts/tdd-check.sh).
 

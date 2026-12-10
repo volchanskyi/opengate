@@ -51,8 +51,8 @@ func readControl(t *testing.T, stream *quic.Stream) *protocol.ControlMessage {
 	return msg
 }
 
-// fullLine is a server whose line runs one sign-in, held in the store, with one machine waiting.
-func fullLine(t *testing.T, m *appmetrics.Metrics) (*acceptEnv, *holdingDevices) {
+// lineWithOneInProgress is a server whose line runs one sign-in, held in the store.
+func lineWithOneInProgress(t *testing.T, m *appmetrics.Metrics) (*acceptEnv, *holdingDevices) {
 	t.Helper()
 	hold := &holdingDevices{entered: make(chan struct{}, 3), release: make(chan struct{})}
 	env := newAcceptEnvTuned(t, func(d device.Repository) device.Repository {
@@ -70,21 +70,46 @@ func fullLine(t *testing.T, m *appmetrics.Metrics) (*acceptEnv, *holdingDevices)
 	case <-time.After(signInCloseWait):
 		t.Fatal("the first sign-in never reached the store")
 	}
+	return env, hold
+}
+
+// fillLine puts a second machine in the line behind the one in progress, which fills it.
+func fillLine(t *testing.T, env *acceptEnv) {
+	t.Helper()
 	_, second := env.connect(t, uuid.New())
 	register(t, second, "dal-ws-002")
 	require.Eventually(t, func() bool { return env.srv.line.waiting() == 1 },
 		signInCloseWait, 10*time.Millisecond, "the second machine waits its turn")
+}
+
+// fullLine is a server whose line runs one sign-in, held in the store, with one machine waiting.
+func fullLine(t *testing.T, m *appmetrics.Metrics) (*acceptEnv, *holdingDevices) {
+	t.Helper()
+	env, hold := lineWithOneInProgress(t, m)
+	fillLine(t, env)
 	return env, hold
+}
+
+// dialRefusal dials the server as a new machine and returns why the dial failed.
+func dialRefusal(t *testing.T, env *acceptEnv) error {
+	t.Helper()
+	conn, err := quic.DialAddr(t.Context(), env.addr, env.machineTLS(t, uuid.New()),
+		&quic.Config{MaxIdleTimeout: 30 * time.Second})
+	if err == nil {
+		_ = conn.CloseWithError(0, "test done")
+	}
+	return err
 }
 
 func TestASignInPastAFullLineIsToldToComeBackLater(t *testing.T) {
 	m := appmetrics.NewMetrics(prometheus.NewRegistry())
-	env, hold := fullLine(t, m)
+	env, hold := lineWithOneInProgress(t, m)
 	t.Cleanup(func() { close(hold.release) })
-	assert.InDelta(t, 1, testutil.ToFloat64(m.SignInLineWaiting), 0)
-
 	thirdID := uuid.New()
 	conn, third := env.connect(t, thirdID)
+	fillLine(t, env)
+	assert.InDelta(t, 1, testutil.ToFloat64(m.SignInLineWaiting), 0)
+
 	register(t, third, "dal-ws-003")
 
 	answer := readControl(t, third)
@@ -92,7 +117,35 @@ func TestASignInPastAFullLineIsToldToComeBackLater(t *testing.T) {
 	assert.LessOrEqual(t, answer.RetryAfterSecs, uint32(comeBackWithinSeconds))
 	assert.Equal(t, quic.ApplicationErrorCode(protocol.CloseBye), closedWithin(t, conn, signInCloseWait))
 	assert.InDelta(t, 1, testutil.ToFloat64(m.SignInsTurnedAwayTotal), 0)
+	assert.Zero(t, testutil.ToFloat64(m.SignInDialPacketsRefusedTotal), "its dial came while the line had room")
 	assert.Nil(t, env.srv.GetAgent(protocol.DeviceID(thirdID)), "a machine turned away is held nowhere")
+}
+
+func TestADialPastAFullLineIsRefusedBeforeItsSetup(t *testing.T) {
+	m := appmetrics.NewMetrics(prometheus.NewRegistry())
+	env, hold := fullLine(t, m)
+	t.Cleanup(func() { close(hold.release) })
+
+	var refused *quic.TransportError
+	require.ErrorAs(t, dialRefusal(t, env), &refused)
+	assert.Equal(t, quic.ConnectionRefused, refused.ErrorCode)
+	assert.True(t, refused.Remote, "the server refused the dial")
+	assert.Positive(t, testutil.ToFloat64(m.SignInDialPacketsRefusedTotal), "the refused packets are counted")
+	assert.Zero(t, testutil.ToFloat64(m.SignInsTurnedAwayTotal), "a refused dial never asked to sign in")
+	assert.Equal(t, 1, env.srv.line.waiting(), "the line holds only the machine already in it")
+}
+
+func TestADialGoesThroughOnceTheLineHasRoomAgain(t *testing.T) {
+	env, hold := fullLine(t, nil)
+	require.Error(t, dialRefusal(t, env), "the full line refuses the dial")
+
+	close(hold.release)
+	waitForCount(t, env.srv, 2)
+
+	_, stream := env.connect(t, uuid.New())
+	register(t, stream, "dal-ws-005")
+	awaitSignedIn(t, stream)
+	waitForCount(t, env.srv, 3)
 }
 
 func TestTheServerSaysMachinesWaitOnlyWhileOneWaitsItsTurn(t *testing.T) {

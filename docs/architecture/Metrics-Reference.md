@@ -295,6 +295,7 @@ nothing counted is exactly that.
 | `opengate_agent_registration_duration_seconds` | `result` | Time from an accepted register frame, through any wait in the sign-in line, to the device row being written and online |
 | `opengate_sign_in_line_waiting` | — | Machines whose sign-in waits in the line for one in progress to finish |
 | `opengate_sign_ins_turned_away_total` | — | Sign-ins a full line told to come back later |
+| `opengate_sign_in_dial_packets_refused_total` | — | Opening packets of dials a full line refused before their encrypted setup; a greeting carrying a post-quantum key spans two |
 
 Both are measured **where the device row is written**, which is the only place
 the whole operation has happened. A client that stops its own clock after

@@ -174,7 +174,12 @@ it, as PMAT counts them; five or fewer is glue and goes untested.
 [`harness-test-check.py`](../../scripts/harness-test-check.py) holds the harness
 folders of [`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh) to it at write
 time and in the gauntlet, and leaves alone a test that reads committed files outside
-its folder ([ADR-098](../adr/ADR-098-test-value.md)).
+its folder ([ADR-098](../adr/ADR-098-test-value.md)). A test under
+[`server/tests/`](../../server/tests) tests the product or the infrastructure it runs on.
+The load-test kit, [`loadtest`](../../server/tests/loadtest),
+[`storeprobe`](../../server/tests/storeprobe) and [`cpubench`](../../server/tests/cpubench),
+holds no unit test: the nightly legs that run it prove it, and the same check refuses a
+test file there.
 
 **What is deliberately not checked matters as much.** Grading tests by the shape
 of their assertions and deleting the weak-looking ones inverts the correlation

@@ -223,8 +223,8 @@ beside the verdict — with a note, not a gate, past one per cent
 ([ADR-116](../adr/ADR-116-forwarded-addresses.md)).
 
 Both schemas, their validation and the verdict rules live in
-[`server/tests/loadtest/`](../../server/tests/loadtest) and are exercised by that
-package's tests.
+[`server/tests/loadtest/`](../../server/tests/loadtest) and are exercised by the
+nightly legs that run them.
 
 ### The seven families
 
@@ -740,7 +740,8 @@ between its first dial and the server's answer, so an idle stretch counts for
 nothing ([`fleet_online.go`](../../server/tests/loadtest/fleet_online.go)). A
 machine a full sign-in line tells to come back later dials again after the wait,
 as an agent does, and the count of such answers is recorded beside the run's
-figures. The store
+figures. A machine whose dial the full line refused redials on the agent's backoff
+until the run ends, and counts from the dial that got it in. The store
 probe's marks sit in the same profile and read pass/over; the night fails only
 when a probe did not run its fifteen minutes. Its rate and live timing reach the
 Performance Stack Trends dashboard beside the fleet's figures. The probe's readings are written into the leg's uploaded

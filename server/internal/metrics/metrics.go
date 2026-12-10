@@ -36,9 +36,11 @@ type Metrics struct {
 	AgentRegistrationDuration *prometheus.HistogramVec
 	// InventoryReportsStoredTotal counts the package inventories machines sent that were stored.
 	InventoryReportsStoredTotal prometheus.Counter
-	// The sign-in line: machines waiting their turn, and those told to come back later.
-	SignInLineWaiting      prometheus.Gauge
-	SignInsTurnedAwayTotal prometheus.Counter
+	// The sign-in line: machines waiting their turn, those told to come back later, and the
+	// opening packets of dials refused before their encrypted setup while the line was full.
+	SignInLineWaiting             prometheus.Gauge
+	SignInsTurnedAwayTotal        prometheus.Counter
+	SignInDialPacketsRefusedTotal prometheus.Counter
 
 	// The resumed split comes from the server's connection state, since a client
 	// can present a ticket the server declines.

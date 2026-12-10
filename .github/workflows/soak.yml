@@ -6,7 +6,7 @@ name: Endurance Soak
 on:
   schedule:
     # Weekly on Sunday: a slope needs an unbroken run, and the hour only sets the queue position.
-    - cron: '0 7 * * 0'
+    - cron: '0 13 * * 0'
   workflow_dispatch:
 
 concurrency:

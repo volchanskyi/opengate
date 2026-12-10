@@ -5,7 +5,7 @@ name: Mutation Testing
 
 on:
   schedule:
-    - cron: '0 3 * * *'  # nightly 03:00 UTC
+    - cron: '0 9 * * *'  # nightly 09:00 UTC
   workflow_dispatch:
 
 concurrency:
@@ -213,9 +213,11 @@ jobs:
       - uses: ./.github/actions/setup-pinned-tools
       # Read beside the shard's score, so a slow or cut-off shard says what the machine was doing.
       - name: Note what the runner did before the shard
+        # The processor is named as an annotation at the start, which a runner lost mid-shard keeps.
         run: |
           scripts/perf-runner-record.sh snapshot \
             "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)" /tmp/runner-before.json
+          jq -r '"::notice title=Runner::\(.processor_model)"' /tmp/runner-before.json
       # Only the Go legs pull an image, so only they need the registry mirror.
       - uses: ./.github/actions/docker-hub-mirror
         if: matrix.language == 'go'

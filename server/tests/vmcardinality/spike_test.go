@@ -63,15 +63,6 @@ const (
 // dim, one node-wide anomaly rate, and one rate per family.
 func seriesPerDevice() int { return len(metricDims) + 1 + len(anomalyFamilies) }
 
-func TestSeriesModelFitsTheCap(t *testing.T) {
-	require.Equal(t, 24, seriesPerDevice(), "the vitals a Linux device emits today")
-	require.Equal(t, vitalSeriesCap, seriesPerDevice(),
-		"a Linux device now occupies the whole cap, so the next vital re-opens it")
-
-	require.LessOrEqual(t, seriesPerDevice()*referenceAgents, seriesBudget,
-		"the reference fleet must fit the central budget")
-}
-
 func TestDeviceSeriesAreCappedInVM(t *testing.T) {
 	base := testvm.BaseURL(t)
 	// A fresh run_id on every series scopes the counts to this test in a shared TSDB.

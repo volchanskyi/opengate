@@ -100,6 +100,10 @@ func newRegistrationAndPoolMetrics(m *Metrics) []prometheus.Collector {
 	m.SignInsTurnedAwayTotal = counter("sign_ins_turned_away_total",
 		"Sign-ins a full line told to come back later.")
 
+	m.SignInDialPacketsRefusedTotal = counter("sign_in_dial_packets_refused_total",
+		"Opening packets of dials a full sign-in line refused before their encrypted setup; "+
+			"a greeting carrying a post-quantum key spans two.")
+
 	m.InventoryReportsStoredTotal = counter("inventory_reports_stored_total",
 		"Package inventories machines sent that the server stored.")
 
@@ -118,6 +122,7 @@ func newRegistrationAndPoolMetrics(m *Metrics) []prometheus.Collector {
 		m.AgentRegistrationDuration,
 		m.SignInLineWaiting,
 		m.SignInsTurnedAwayTotal,
+		m.SignInDialPacketsRefusedTotal,
 		m.InventoryReportsStoredTotal,
 		m.DBPoolConnections,
 		m.DBPoolWaitsTotal,

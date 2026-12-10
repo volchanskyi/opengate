@@ -75,8 +75,14 @@ Two classes are deleted on sight:
   PMAT counts them, itself or through a helper in a test file. Five paths or fewer is
   glue, and glue goes untested: it sits inside CRAP's line of 30 with no test at all.
 - A test that reads committed files outside its own folder, or the server binary's
-  packages, checks the repository and stays: the load profiles, the shipped
-  binary's dependencies, the agent's and the protocol's files.
+  packages, checks the repository and stays: the shipped binary's dependencies, the
+  agent's and the protocol's files.
+- A test under `server/tests/` tests the product or the infrastructure it runs on:
+  the acceptance and integration tiers, what the shipped binary carries, and a live
+  VictoriaMetrics. A test of a test tool's own code, or of its own constants, goes.
+- The load-test kit, `server/tests/loadtest`, `storeprobe` and `cpubench`, holds no
+  unit test at all. The nightly legs that run it prove it, as a script is proven by
+  running it: a fault in how it drives load or reads a run shows as a red or empty leg.
 - The scanners that ask for tests skip these folders. The TDD gate reads them as
   neither source nor test. Sonar and the Go coverage floor read the server's test
   kits as test code. Nightly mutation testing leaves them out. PMAT grades them as
@@ -86,10 +92,7 @@ Two classes are deleted on sight:
 ### A fake of an outside tool behaves as the tool does on the point under test
 
 A fake that is kinder than the tool passes code the tool fails. The fake holds
-the tool's behaviour on the point its test is about:
-
-- **The kernel's processor counters** move only as time passes
-  ([`safety_test.go`](../../server/tests/loadtest/safety_test.go)).
+the tool's behaviour on the point its test is about.
 
 The fake is written from the tool's documented or observed behaviour, and the
 test fails against today's code before the fix.
@@ -149,6 +152,9 @@ In the Go harness folders of [`harness-dirs.sh`](../../scripts/lib/harness-dirs.
    [`harness-test-check.py`](../../scripts/harness-test-check.py) judges it. The
    gauntlet runs the same check over every harness test, so a test whose code a
    refactor made simple is named too.
+4. **Any Go test file in the load-test kit**: `server/tests/loadtest`, `storeprobe`
+   and `cpubench`. The gauntlet's run of the same check names one written there by
+   other means.
 
 Everything else above is applied by the reviewer, not matched by a script.
 
