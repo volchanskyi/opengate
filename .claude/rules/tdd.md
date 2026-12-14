@@ -19,6 +19,8 @@ Test both scenarios: positive cases and error handling.
   `agent/`, `web/` and `deploy/`. Scripts, workflows, hooks, skills and the k6 scripts
   are neither source nor test, so the gate asks no test of them, and a change to
   their tests opens it for nothing.
+- Playwright's specs, fixtures and config, and Vitest's config and setup file, are the product's
+  own tests: the gate reads them as tests and asks no test of them.
 - The harness folders of [`harness-dirs.sh`](../../scripts/lib/harness-dirs.sh) are
   neither source nor test either
   ([`test-value.md`](test-value.md#a-harness-unit-test-covers-complex-harness-code)).

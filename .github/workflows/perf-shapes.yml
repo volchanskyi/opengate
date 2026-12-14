@@ -50,6 +50,8 @@ jobs:
             agents: '2000'
             hold: 7m
             minutes: 45
+            # Its machines were installed before the link went, so none enrols in the wave.
+            install_first: true
           # The spike's two burst cases at production's size and limits, on the chip production runs.
           - profile: burst
             path: load/profiles/burst.yaml
@@ -92,6 +94,7 @@ jobs:
       minutes: ${{ matrix.minutes }}
       arm: ${{ matrix.arm || false }}
       burst: ${{ matrix.burst || false }}
+      install-first: ${{ matrix.install_first || false }}
       server-cpus: ${{ matrix.server_cpus || '1.0' }}
       server-memory: ${{ matrix.server_memory || '1g' }}
       server-memory-bytes: ${{ matrix.server_memory_bytes || '1073741824' }}

@@ -28,10 +28,12 @@ func (r *apiRefusal) Error() string {
 		r.Method, r.Path, r.Status, r.Detail, r.Want)
 }
 
-// saidItHasNoSuchThing reports whether err is the server answering 404 for what the call named.
-func saidItHasNoSuchThing(err error) bool {
+// worthAnotherTry reports whether the server answered 404 for a row still to be written, or 429
+// for the filing account's spent allowance, which a fast install outruns.
+func worthAnotherTry(err error) bool {
 	var refusal *apiRefusal
-	return errors.As(err, &refusal) && refusal.Status == http.StatusNotFound
+	return errors.As(err, &refusal) &&
+		(refusal.Status == http.StatusNotFound || refusal.Status == http.StatusTooManyRequests)
 }
 
 // A machine's row lands after the server reads its register frame, which the machine cannot see;
@@ -46,13 +48,13 @@ func filingWaitDelay(attempt int) time.Duration {
 	return filingWaitFirst << (attempt - 1)
 }
 
-// waitForTheRow repeats the call while the server answers 404 and returns the last refusal.
-// The wait is bounded because the same answer covers a customer that does not exist.
+// waitForTheRow repeats the call while the server answers 404 or 429 and returns the last refusal.
+// The wait is bounded because a 404 also covers a customer that does not exist.
 func waitForTheRow(call func() error) error {
 	var err error
 	for attempt := 1; attempt <= filingWaitAttempts; attempt++ {
 		err = call()
-		if err == nil || !saidItHasNoSuchThing(err) {
+		if err == nil || !worthAnotherTry(err) {
 			return err
 		}
 		if attempt < filingWaitAttempts {

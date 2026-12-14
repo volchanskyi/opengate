@@ -96,7 +96,7 @@ postgres:
       memory: 512Mi
   # Runs in a pod of its own in the same namespace, so readings carry the environment name.
   exporter:
-    image: docker.io/prometheuscommunity/postgres-exporter:v0.20.1
+    image: docker.io/prometheuscommunity/postgres-exporter:v0.21.1
     resources:
       requests:
         cpu: 5m

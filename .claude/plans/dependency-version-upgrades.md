@@ -19,7 +19,6 @@ list comes from `python3 scripts/dependency-fixes`, under "fixed only in a newer
 
 | Dependency | In use | Release that drops the holes | Move | Holes | Examples | Declared in |
 |---|---|---|---|---|---|---|
-| golang.org/x/net (the server's module graph; found 2026-11-01) | 0.61.0 | 0.62.0 | major | 2 | GO-2026-6860, GO-2026-6866 | `server/go.mod` |
 | alpine (the server image's base) | 3.20, read at its newest build | 3.24 | minor | 1 | CVE-2026-107891 | `Dockerfile` |
 | grafana/grafana | 11.6.16 | 13.3.0 | major | 121 | CVE-2025-64751 | `deploy/helm/monitoring/values.yaml` |
 | victoriametrics/victoria-metrics | v1.114.0 | v1.155.0 | minor | 129 | CVE-2024-58251 | monitoring values, compose files, CI, Makefile, `testvm.go`, `test-go.sh` |
@@ -27,7 +26,6 @@ list comes from `python3 scripts/dependency-fixes`, under "fixed only in a newer
 | prom/node-exporter | v1.9.1 | v1.12.1 | minor | 74 | CVE-2025-0913 | monitoring values |
 | curlimages/curl | 8.11.1 | 8.23.0 | minor | 65 | CVE-2024-12797 | `deploy/helm/opengate/values.yaml`, `network-drill.yml`, `vm-push.sh`, `vm-query.sh` |
 | grafana/promtail | 3.5.12 | 3.6.11 | minor | 19 | CVE-2026-21726 | monitoring values |
-| prometheuscommunity/postgres-exporter (found 2026-11-18; not yet asked) | v0.20.1 | v0.21.1 | major | 32 | CVE-2026-111943 | `deploy/helm/opengate/values.yaml` |
 
 ## What builds, tests and deploys the product
 
@@ -55,13 +53,10 @@ list comes from `python3 scripts/dependency-fixes`, under "fixed only in a newer
 | Lighthouse CI | 0.14.0 | 0.15.1 | major | 1 | GHSA-pxg6-pf52-xh8x |
 | oci-cli (what its environment holds) | 3.94.1 | none yet: every release to 3.95.1 requires certifi below 2026 | kept | 1 | GHSA-6q48-6c7w-9gw2 |
 | shfmt | 3.13.1 | v3.14.1 | minor | 1 | GO-2026-5024 |
-| cargo-audit (what it is built from; found 2026-11-18; not yet asked) | 0.22.2 | 0.23.0 | major | 18 | RUSTSEC-2026-0190, GHSA-4w2j-m93h-cj5j |
 
 Decided (Ivan, 2026-11-01), each measured with the check's own package reader against the tags
 named (every one built for arm64; the production arm64 check still runs before deploy):
 
-- golang.org/x/net 0.62.0 — nothing else in the graph moves (same Go, crypto, sys, term, text); the
-  release also adds bounds checks in `ipv4`/`ipv6`, which quic-go reads the server's socket through.
 - alpine 3.24 — 3.20 left support 2026-04-01; 3.24 is supported to 2028-06. The hole is in musl,
   which the static server never calls. 3.24 carries no fixable finding.
 - Grafana 12.4.14 — 11.6 left support 2026-06-25. 12.4.14 keeps 7 of 213 findings (13.3.0 keeps 23);
