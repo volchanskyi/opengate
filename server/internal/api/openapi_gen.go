@@ -2210,7 +2210,7 @@ type ServerInterface interface {
 	// Publish a new agent binary version (admin only)
 	// (POST /api/v1/updates/manifests)
 	PublishUpdate(w http.ResponseWriter, r *http.Request)
-	// Push update to connected agents (admin only)
+	// Push update to the caller's tenant's connected agents (admin only)
 	// (POST /api/v1/updates/push)
 	PushUpdate(w http.ResponseWriter, r *http.Request)
 	// Get the Ed25519 public signing key
@@ -2705,7 +2705,7 @@ func (_ Unimplemented) PublishUpdate(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// Push update to connected agents (admin only)
+// Push update to the caller's tenant's connected agents (admin only)
 // (POST /api/v1/updates/push)
 func (_ Unimplemented) PushUpdate(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -11402,7 +11402,7 @@ type StrictServerInterface interface {
 	// Publish a new agent binary version (admin only)
 	// (POST /api/v1/updates/manifests)
 	PublishUpdate(ctx context.Context, request PublishUpdateRequestObject) (PublishUpdateResponseObject, error)
-	// Push update to connected agents (admin only)
+	// Push update to the caller's tenant's connected agents (admin only)
 	// (POST /api/v1/updates/push)
 	PushUpdate(ctx context.Context, request PushUpdateRequestObject) (PushUpdateResponseObject, error)
 	// Get the Ed25519 public signing key
@@ -14191,11 +14191,11 @@ var swaggerSpec = []string{
 	"RsdGjU9iFWLrP1cWOYiOAhyragOpGT2GvercAsCdLaRWU3B+u5OTuxu8SGOP5n+MSx6iQLVHWoNuPsOB",
 	"nQYMj+63Q562V1gG1s0ZJHekZPTWuKdGEmvwz1APg6zmvX5CjY5i08V0F+9NxQTBUNOE8XHCWayxtslO",
 	"OsY60cNhqVQ7/W4R9p6xtbuBYadwQtkWX4+jJEc66jdBU1yXLHjf8N4/YRo6aoZm5POhKwq+mS8vzqQt",
-	"5u9PzG4eXxNvWi90kB93U7JTM630bFe5d0blCx58C2Xfa4tLeAWhDCrWOr8Me9iISu0Q9j+6Y39Nr7SZ",
-	"/BMKn9ckaMv3Wxr+I38xUH9CDeNZ+dXXXz/6SyxN77qgzaEWNfo4+z28Ku/2wK/9e56HSd/Tj38HgiTH",
-	"pvB59pEjX4E9CT0pAx3HBimfsfXG2FoPADWoK7vlHBfyboZ1FBpxDITClQ5RSHjvn/XaG6SfE+h2YMXZ",
-	"AgYR4zvwL+Aug8IZF3Ltoq0lvdJ9Gt0lf7rVRB/kGEUPghuXvl86NV3Ph+LrIBh9mr6OW/E44MVvFqDY",
-	"1lz0qNd/V01F8RD3pFUPcbefQgPR++duf2Cv3e2y1GD6yNAQT2yvI3k0tho9Hp2N3v367n8PAA==",
+	"5u9PzG4eXxNvcibXL1zrmw5S5W76dmqmlZ7tKgLPCH7Bg2+hGHxtcQmvIBRHxQrol2EPG7GqHXL/R3fs",
+	"r+ntNpN/QuHz+gVt+X4Lxn/k7whqVYhvz8qvvv760V9iwXrXBW0Otaj9x9nv4a15twd+7d8JPUz6nt79",
+	"OxAvOWKFz7OPdPkK7EnoVBmoO7ZN+YytN8bWegCoQYnZLf24kI0zrLnQiGMgFK50iJrCe/+s7d4gKZ1A",
+	"twMrzhYwiBjfgX8BdxkqzriQayJtLWmb7tPoOfnTrab/IMcoehDcuPT9kqzpej4UDwjB6NP0gNyKHwIv",
+	"frMsxbaWo0e9/rtqNYqHuCdde4i7/RTait4/d/sD+/Jul6UGg0iGhnhiex3Jo7HV6PHobPTu13f/ewA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

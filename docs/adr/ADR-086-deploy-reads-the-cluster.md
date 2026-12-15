@@ -44,7 +44,9 @@ that reports success is not a trade worth making.
 the job that wrote it may pass.**
 [`assert-cache-written.sh`](../../scripts/assert-cache-written.sh) fails on an
 absent key and on a listing it could not read, because a guard that answers yes
-when it cannot ask is the false success it exists to close. Where the save
+when it cannot ask is the false success it exists to close. It asks the list six
+times, 5 s apart, before it refuses, since the list can trail an accepted save by
+a moment. Where the save
 happens in an action's post step, the read-back is a separate job, since nothing
 inside a job can see its own post step.
 

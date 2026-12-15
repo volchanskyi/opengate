@@ -177,10 +177,11 @@ func TestAgentControl_TheAgentsOwnRefusalsReachTheCaller(t *testing.T) {
 func TestAgentControl_EligibleAgentsMetadataFilter(t *testing.T) {
 	t.Parallel()
 
-	match := &fakeAgentControl{meta: agentapi.AgentMeta{DeviceID: uuid.New(), OS: "linux", Arch: "amd64", AgentVersion: "1.0.0"}}
-	wrongOS := &fakeAgentControl{meta: agentapi.AgentMeta{DeviceID: uuid.New(), OS: "windows", Arch: "amd64", AgentVersion: "1.0.0"}}
-	wrongArch := &fakeAgentControl{meta: agentapi.AgentMeta{DeviceID: uuid.New(), OS: "linux", Arch: "arm64", AgentVersion: "1.0.0"}}
-	alreadyCurrent := &fakeAgentControl{meta: agentapi.AgentMeta{DeviceID: uuid.New(), OS: "linux", Arch: "amd64", AgentVersion: "2.0.0"}}
+	tenant := uuid.New()
+	match := &fakeAgentControl{meta: agentapi.AgentMeta{DeviceID: uuid.New(), OS: "linux", Arch: "amd64", AgentVersion: "1.0.0", TenantID: tenant}}
+	wrongOS := &fakeAgentControl{meta: agentapi.AgentMeta{DeviceID: uuid.New(), OS: "windows", Arch: "amd64", AgentVersion: "1.0.0", TenantID: tenant}}
+	wrongArch := &fakeAgentControl{meta: agentapi.AgentMeta{DeviceID: uuid.New(), OS: "linux", Arch: "arm64", AgentVersion: "1.0.0", TenantID: tenant}}
+	alreadyCurrent := &fakeAgentControl{meta: agentapi.AgentMeta{DeviceID: uuid.New(), OS: "linux", Arch: "amd64", AgentVersion: "2.0.0", TenantID: tenant}}
 
 	s := &Server{agents: &stubAgentGetter{agents: map[protocol.DeviceID]AgentControl{
 		match.meta.DeviceID:          match,
@@ -189,13 +190,13 @@ func TestAgentControl_EligibleAgentsMetadataFilter(t *testing.T) {
 		alreadyCurrent.meta.DeviceID: alreadyCurrent,
 	}}}
 
-	eligible := s.eligibleAgents("linux", "amd64", "2.0.0", nil)
+	eligible := s.eligibleAgents(tenant, "linux", "amd64", "2.0.0", nil)
 	require.Len(t, eligible, 1)
 	assert.Equal(t, match.meta.DeviceID, eligible[0].Meta().DeviceID)
 
 	t.Run("target set narrows to the requested device ids", func(t *testing.T) {
 		t.Parallel()
-		none := s.eligibleAgents("linux", "amd64", "2.0.0", map[string]struct{}{uuid.New().String(): {}})
+		none := s.eligibleAgents(tenant, "linux", "amd64", "2.0.0", map[string]struct{}{uuid.New().String(): {}})
 		assert.Empty(t, none)
 	})
 }

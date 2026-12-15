@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/volchanskyi/opengate/server/internal/agentapi"
+	"github.com/volchanskyi/opengate/server/internal/dbtx"
 	"github.com/volchanskyi/opengate/server/internal/osutil"
 	"github.com/volchanskyi/opengate/server/internal/updater"
 )
@@ -70,6 +72,8 @@ func (s *Server) PushUpdate(ctx context.Context, request PushUpdateRequestObject
 	if s.signing == nil || s.manifests == nil {
 		return PushUpdate403JSONResponse{Error: msgUpdateNotConfigured}, nil
 	}
+	// The auth middleware sets the caller's tenant; a zero one matches no connected machine.
+	tenant, _ := dbtx.TenantFromContext(ctx)
 
 	m, err := s.manifests.Get(ctx, request.Body.Os, request.Body.Arch)
 	if err != nil {
@@ -90,7 +94,7 @@ func (s *Server) PushUpdate(ctx context.Context, request PushUpdateRequestObject
 		}
 	}
 
-	eligible := s.eligibleAgents(request.Body.Os, request.Body.Arch, m.Version, targetSet)
+	eligible := s.eligibleAgents(tenant.TenantID, request.Body.Os, request.Body.Arch, m.Version, targetSet)
 	pushed, err := s.pushManifestToAgents(ctx, m, eligible)
 	if err != nil {
 		// A manifest missing a version, URL or signature is undeliverable to every agent.
@@ -134,11 +138,16 @@ func (s *Server) pushManifestToAgents(ctx context.Context, m *updater.Manifest, 
 	return pushed, nil
 }
 
-// eligibleAgents returns connected agents matching os/arch, off the target version, in targetSet.
-func (s *Server) eligibleAgents(osName, arch, version string, targetSet map[string]struct{}) []AgentControl {
+// eligibleAgents returns the tenant's connected agents matching os/arch, off the target version,
+// in targetSet.
+func (s *Server) eligibleAgents(tenantID uuid.UUID, osName, arch, version string, targetSet map[string]struct{}) []AgentControl {
 	var eligible []AgentControl
 	for _, agent := range s.agents.ListConnectedAgents() {
 		meta := agent.Meta()
+		// The administrator flag is per tenant, so a push reaches the caller's own machines only.
+		if meta.TenantID != tenantID {
+			continue
+		}
 		if osutil.NormalizeOS(meta.OS) != osName || osutil.NormalizeArch(meta.Arch) != arch {
 			continue
 		}

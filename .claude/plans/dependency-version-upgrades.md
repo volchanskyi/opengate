@@ -53,6 +53,7 @@ list comes from `python3 scripts/dependency-fixes`, under "fixed only in a newer
 | Lighthouse CI | 0.14.0 | 0.15.1 | major | 1 | GHSA-pxg6-pf52-xh8x |
 | oci-cli (what its environment holds) | 3.94.1 | none yet: every release to 3.95.1 requires certifi below 2026 | kept | 1 | GHSA-6q48-6c7w-9gw2 |
 | shfmt | 3.13.1 | v3.14.1 | minor | 1 | GO-2026-5024 |
+| cross (found 2026-12-15) | revision 8c1a8aa4b661 | revision 377907fe15b7, 80 commits on | newer revision | 3 | RUSTSEC-2026-0649, RUSTSEC-2026-0650 |
 
 Decided (Ivan, 2026-11-01), each measured with the check's own package reader against the tags
 named (every one built for arm64; the production arm64 check still runs before deploy):
@@ -117,6 +118,9 @@ entry (Ivan, 2026-11-01), written in this plan's commit, naming the three and wh
 - minimatch: every copy comes from a dev tool (eslint, typescript-eslint, Stryker,
   openapi-typescript, ts-prune); 11.0 removes `makeRe()`, so the copies move when their owners do.
 - oci-cli 3.94.1: every release to 3.95.1 requires certifi below 2026, so none takes the fix.
+- cross revision 8c1a8aa4b661 (Ivan, 2026-12-15): its 3 serde_json holes sit in cross's own JSON
+  reading of this repository's files in CI, and none ships in the agent. The newer revision brings
+  newer C library and compiler images for the agent's builds, so it is asked again when this plan runs.
 
 ## When it lands, and what it waits on
 
