@@ -3809,7 +3809,7 @@ paths:
   /api/v1/updates/push:
     post:
       operationId: pushUpdate
-      summary: Push update to connected agents (admin only)
+      summary: Push update to the caller's tenant's connected agents (admin only)
       security:
         - bearerAuth: []
         - cookieAuth: []
