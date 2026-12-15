@@ -37,7 +37,8 @@ export default defineConfig({
   reporter: [["html", { open: "never" }], ["list"], ["json", { outputFile: "test-results/e2e-report.json" }]],
   use: {
     baseURL: "http://localhost:8080",
-    trace: "on-first-retry",
+    // The nightly keeps a failed attempt's trace beside its retry's, so a flake shows its cause.
+    trace: allBrowsers ? "retain-on-failure-and-retries" : "on-first-retry",
     serviceWorkers: "block",
   },
   webServer: {

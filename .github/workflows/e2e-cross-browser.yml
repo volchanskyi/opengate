@@ -24,6 +24,13 @@ jobs:
       PLAYWRIGHT_ALL_BROWSERS: '1'
     steps:
       - uses: actions/checkout@v7
+      # The processor is named as an annotation at the start, which a runner lost mid-run keeps.
+      - name: Note the runner's processor
+        working-directory: .
+        run: |
+          scripts/perf-runner-record.sh snapshot \
+            "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)" /tmp/runner-before.json
+          jq -r '"::notice title=Runner::\(.processor_model)"' /tmp/runner-before.json
       - uses: actions/setup-node@v7
         with:
           node-version: '24'

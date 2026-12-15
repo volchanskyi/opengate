@@ -17,17 +17,11 @@ const (
 	ActionNone Action = iota
 	// ActionDelay waits (cancellable) before delegating to the real call.
 	ActionDelay
-	// ActionTimeout blocks until the call's context is canceled and returns the
-	// context error — a dependency that never answers within the deadline.
-	ActionTimeout
 	// ActionError returns a typed error without invoking the real call.
 	ActionError
 	// ActionPanic panics, so the harness can assert middleware.Recoverer maps it
 	// to 500 and the next request still succeeds.
 	ActionPanic
-	// ActionBlocked blocks until the call's context is canceled and returns the
-	// context error — a hung dependency that only unblocks on cancellation.
-	ActionBlocked
 )
 
 // ErrInjected is the default error ActionError returns and the default value
@@ -83,9 +77,6 @@ func (s Spec) apply(ctx context.Context) (delegate bool, err error) {
 		case <-timer.C:
 			return true, nil
 		}
-	case ActionTimeout, ActionBlocked:
-		<-ctx.Done()
-		return false, ctx.Err()
 	default:
 		return true, nil
 	}

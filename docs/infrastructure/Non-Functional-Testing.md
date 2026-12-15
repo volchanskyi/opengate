@@ -232,7 +232,7 @@ nightly legs that run them.
 |---|---|---|---|
 | [Normal](../../load/profiles/normal.yaml) | Staging, nightly | [`load-test.yml`](../../.github/workflows/load-test.yml) | the everyday shape on the hardware production runs on, against a server reserving and capped at exactly what production is |
 | [Peak](../../load/profiles/peak.yaml) | GitHub-hosted runner, nightly | [`perf-shapes.yml`](../../.github/workflows/perf-shapes.yml) | the busiest ordinary morning is two thousand machines, and the cluster node has 150 millicores left to reserve |
-| [Spike](../../load/profiles/spike.yaml) | GitHub-hosted runner, nightly | [`perf-shapes.yml`](../../.github/workflows/perf-shapes.yml) | a site whose link came back is the same two thousand, arriving at once |
+| [Spike](../../load/profiles/spike.yaml) | GitHub-hosted runner, nightly | [`perf-shapes.yml`](../../.github/workflows/perf-shapes.yml) | a site whose link came back is the same two thousand, installed before the walk and arriving at once |
 | [Burst](../../load/profiles/burst.yaml) | GitHub's ARM runner, nightly | [`perf-shapes.yml`](../../.github/workflows/perf-shapes.yml) | the spike's two burst cases at production's size and limits, on production's processor family |
 | [Breakpoint](../../load/profiles/breakpoint.yaml) | GitHub-hosted runner, nightly | [`perf-shapes.yml`](../../.github/workflows/perf-shapes.yml) | a capacity test that stops short of the capacity measures nothing, and saturating the cluster node throttles production's own probes |
 | [Volume 500](../../load/profiles/volume-500.yaml) | GitHub-hosted runner, nightly | [`perf-volume.yml`](../../.github/workflows/perf-volume.yml) | staging's database shares the node root with production; a runner brings its own disk |

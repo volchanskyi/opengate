@@ -10,7 +10,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/harness-dirs.sh"
 
 SOURCE_EXT_RE='\.(go|rs|tsx?|jsx?)$'
-TEST_RE='(_test\.(go|rs)$|\.test\.(ts|tsx|js|jsx)$|_spec\.(ts|tsx|js|jsx)$|(^|/)tests/|(^|/)test/|(^|/)__tests__/|(^|/)e2e/)'
+# Playwright's specs, fixtures and config, and Vitest's config and setup, are the product's tests.
+TEST_RE='(_test\.(go|rs)$|\.test\.(ts|tsx|js|jsx)$|_spec\.(ts|tsx|js|jsx)$|(^|/)tests/|(^|/)test/|(^|/)__tests__/|(^|/)e2e/|(^|/)playwright(\.[a-z]+)?\.config\.(ts|js|mjs|cjs)$|(^|/)vitest\.(config|setup)\.(ts|js|mjs|cjs)$)'
 GEN_RE='(openapi_gen\.go$|_gen\.go$|\.pb\.go$)'
 
 # The product and the infrastructure it runs on, the only code the TDD mandate covers.

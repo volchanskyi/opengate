@@ -15,7 +15,7 @@ export TOOL_VERSION_GITLEAKS="8.21.4"
 export TOOL_VERSION_ACTIONLINT="1.7.12"
 export TOOL_VERSION_PMAT="3.17.0"
 export TOOL_VERSION_GO_ARCH_LINT="1.19.2"
-export TOOL_VERSION_CARGO_AUDIT="0.22.2"
+export TOOL_VERSION_CARGO_AUDIT="0.23.0"
 export TOOL_VERSION_CARGO_DENY="0.19.6"
 export TOOL_VERSION_CARGO_MODULES="0.26.0"
 export TOOL_VERSION_GOVULNCHECK="1.8.0"
@@ -37,7 +37,7 @@ export TOOL_VERSION_TRIVY="0.72.0"
 export TOOL_VERSION_STATICCHECK="0.8.2"
 # A commit: gosec's newest release reads only the export data Go 1.27.1 and older write.
 export TOOL_VERSION_GOSEC="2.29.1-0.20261012130337-71577268350e"
-export TOOL_VERSION_CARGO_NEXTEST="0.9.152"
+export TOOL_VERSION_CARGO_NEXTEST="0.9.154"
 export TOOL_VERSION_CARGO_LLVM_COV="0.8.7"
 # The scan action takes the CLI version; make sonar and the CI fallback take the image, which
 # bundles the same CLI.

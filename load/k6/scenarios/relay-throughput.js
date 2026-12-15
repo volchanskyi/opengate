@@ -29,6 +29,9 @@ const relayMsgCount = new Counter("relay_msg_count");
 // How long the operator's side waits for its frame to come back, well above a healthy round trip.
 const ECHO_TIMEOUT_MS = 5000;
 
+// How long setup waits for a machine per held session to come back online.
+const FLEET_WAIT_SECONDS = 60;
+
 // The probe is binary because the browser sends binary agent-protocol frames.
 const PROBE = new Uint8Array([
   0x6f, 0x70, 0x65, 0x6e, 0x67, 0x61, 0x74, 0x65, 0x2d, 0x72, 0x65, 0x6c, 0x61,
@@ -52,8 +55,14 @@ export const options = {
 
 export function setup() {
   const technicians = techniciansFor(BASE_URL, ROSTER);
-  const fleet = readFleet(BASE_URL, technicians[0].token);
-  const devices = onlineIds(fleet);
+  let fleet = readFleet(BASE_URL, technicians[0].token);
+  let devices = onlineIds(fleet);
+  // An installed fleet comes back over the walk's first seconds, so setup waits for enough of it.
+  for (let waited = 0; devices.length < HELD && waited < FLEET_WAIT_SECONDS; waited++) {
+    sleep(1);
+    fleet = readFleet(BASE_URL, technicians[0].token);
+    devices = onlineIds(fleet);
+  }
 
   // The read names whether the fleet never arrived (machine side) or the server dropped it.
   const shortfall = emptyFleetReason(fleet);

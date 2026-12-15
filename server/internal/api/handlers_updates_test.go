@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/volchanskyi/opengate/server/internal/agentapi"
+	"github.com/volchanskyi/opengate/server/internal/dbtx"
 	"github.com/volchanskyi/opengate/server/internal/notifications"
 	"github.com/volchanskyi/opengate/server/internal/protocol"
 	"github.com/volchanskyi/opengate/server/internal/relay"
@@ -150,30 +151,44 @@ func TestPushUpdate_VersionMismatch(t *testing.T) {
 	assertPushNotFound(t, "1.0.0", "2.0.0")
 }
 
-func TestPushUpdate_NoConnectedAgents(t *testing.T) {
-	t.Parallel()
-	srv, adminToken, _ := newTestServerWithUpdater(t)
+// outdatedAgent is a connected linux/amd64 machine of the tenant, on a build older than 1.0.0.
+func outdatedAgent(tenant uuid.UUID) *fakeAgentControl {
+	return &fakeAgentControl{meta: agentapi.AgentMeta{
+		DeviceID: uuid.New(), OS: "linux", Arch: "amd64", AgentVersion: "0.9.0", TenantID: tenant,
+	}}
+}
 
+// pushTo publishes 1.0.0 and sends body from the default tenant's administrator to these machines.
+func pushTo(t *testing.T, body PushUpdateRequest, connected ...*fakeAgentControl) *httptest.ResponseRecorder {
+	t.Helper()
+	agents := &stubAgentGetter{agents: make(map[protocol.DeviceID]AgentControl, len(connected))}
+	for _, agent := range connected {
+		agents.agents[agent.meta.DeviceID] = agent
+	}
+	srv, adminToken, _ := newTestServerWithUpdaterAndAgents(t, agents)
 	publishManifest(t, srv, adminToken, "1.0.0")
+	return doRequest(srv, http.MethodPost, "/api/v1/updates/push", adminToken, body)
+}
 
-	w := doRequest(srv, http.MethodPost, "/api/v1/updates/push", adminToken, samplePush("1.0.0"))
-	assert.Equal(t, http.StatusOK, w.Code)
-
+// pushedCount reads how many machines a successful push answer says took the build.
+func pushedCount(t *testing.T, w *httptest.ResponseRecorder) int {
+	t.Helper()
+	require.Equal(t, http.StatusOK, w.Code)
 	var resp PushUpdateResponse
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
-	assert.Equal(t, 0, resp.PushedCount)
+	return resp.PushedCount
+}
+
+func TestPushUpdate_NoConnectedAgents(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, 0, pushedCount(t, pushTo(t, samplePush("1.0.0"))))
 }
 
 func pushToFailingAgent(t *testing.T, updateErr error) (*httptest.ResponseRecorder, *fakeAgentControl) {
 	t.Helper()
-	fake := &fakeAgentControl{
-		meta:      agentapi.AgentMeta{DeviceID: uuid.New(), OS: "linux", Arch: "amd64", AgentVersion: "0.9.0"},
-		updateErr: updateErr,
-	}
-	agents := &stubAgentGetter{agents: map[protocol.DeviceID]AgentControl{fake.meta.DeviceID: fake}}
-	srv, adminToken, _ := newTestServerWithUpdaterAndAgents(t, agents)
-	publishManifest(t, srv, adminToken, "1.0.0")
-	return doRequest(srv, http.MethodPost, "/api/v1/updates/push", adminToken, samplePush("1.0.0")), fake
+	fake := outdatedAgent(dbtx.DefaultTenantID)
+	fake.updateErr = updateErr
+	return pushTo(t, samplePush("1.0.0"), fake), fake
 }
 
 func TestPushUpdate_UndeliverableManifest(t *testing.T) {
@@ -190,11 +205,33 @@ func TestPushUpdate_PerAgentSendFailureIsSkipped(t *testing.T) {
 
 	w, fake := pushToFailingAgent(t, errors.New("stream closed"))
 
-	require.Equal(t, http.StatusOK, w.Code)
-	var resp PushUpdateResponse
-	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
-	assert.Equal(t, 0, resp.PushedCount)
+	assert.Equal(t, 0, pushedCount(t, w))
 	assert.Equal(t, 1, fake.updateCalls)
+}
+
+func TestPushUpdate_ReachesOnlyTheCallersTenant(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		ids  func(own, other *fakeAgentControl) *[]uuid.UUID
+	}{
+		{name: "no machine numbers", ids: func(_, _ *fakeAgentControl) *[]uuid.UUID { return nil }},
+		{name: "naming both machines", ids: func(own, other *fakeAgentControl) *[]uuid.UUID {
+			return &[]uuid.UUID{own.meta.DeviceID, other.meta.DeviceID}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			own, other := outdatedAgent(dbtx.DefaultTenantID), outdatedAgent(uuid.New())
+			body := samplePush("1.0.0")
+			body.DeviceIds = tc.ids(own, other)
+
+			assert.Equal(t, 1, pushedCount(t, pushTo(t, body, own, other)))
+			assert.Equal(t, 1, own.updateCalls)
+			assert.Equal(t, 0, other.updateCalls, "another tenant's machine took the build")
+		})
+	}
 }
 
 func TestGetUpdateSigningKey_Admin(t *testing.T) {

@@ -641,7 +641,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Push update to connected agents (admin only) */
+        /** Push update to the caller's tenant's connected agents (admin only) */
         post: operations["pushUpdate"];
         delete?: never;
         options?: never;

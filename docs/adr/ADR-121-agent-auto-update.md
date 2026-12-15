@@ -24,7 +24,9 @@ the hash and the signature. Manifests can be published by hand or synced from
 GitHub Releases.
 
 **The server pushes; agents do not poll.** An administrator publishes a manifest
-and pushes it, and the server sends `AgentUpdate` to eligible connected agents.
+and pushes it, and the server sends `AgentUpdate` to eligible connected agents of
+the administrator's own tenant. The administrator flag is per tenant, so a push
+reaches no other tenant's machine, whatever machine numbers it names.
 
 **The agent compares versions and refuses to go backwards.** An incoming version
 at or below the running one is acknowledged as already current and skipped.

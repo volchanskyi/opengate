@@ -56,17 +56,17 @@ production and staging run the identical image.
 
 Each harness surface is a real seam the server already exposes — a `ServerConfig`
 consumer interface, the [FI0 `AgentControl`](../../server/internal/api/api.go) port,
-the relay registry option, or the chi middleware chain. The harness wraps it with
-a decorator that injects an action and asserts server-side behavior.
+the relay registry option, or the chi middleware chain. A test faults it at that
+seam and asserts server-side behavior.
 
-| Surface | Seam | Faulting technique |
-|---|---|---|
-| `session.repository` | `ServerConfig.Sessions` ([`session.Repository`](../../server/internal/api/api.go)) | Substitute a fault-decorating `session.Repository`. |
-| `device.repository` | `ServerConfig.Devices` ([`device.Repository`](../../server/internal/api/api.go)) | Substitute a fault-decorating `device.Repository`. |
-| `api.before-handler` | chi middleware chain — `Recoverer` / `RequestTimeout(30s)` / `RateLimiter` in [`api.go`](../../server/internal/api/api.go) and [`middleware.go`](../../server/internal/api/middleware.go) | Test-only middleware or a handler-level fault. **Not a port** — do not substitute one. |
-| `agent.control-write` | [`AgentControl`](../../server/internal/api/api.go) (four `Send*`, two `Request*Sync`, `Meta()`) | Substitute a fault-decorating `AgentControl`. Connection-close is done by the harness on the concrete conn it owns — there is no `Close()` on the seam. |
-| `relay.registry` | [`relay.SessionRegistry`](../../server/internal/relay/relay.go) via [`relay.WithRegistry`](../../server/internal/relay/relay.go) | Inject a fault-decorating registry through the constructor option (precedent: `degradedRegistry` in [`handlers_health_test.go`](../../server/internal/api/handlers_health_test.go)). `ServerConfig.Relay` is a concrete `*relay.Relay` and cannot be wrapped by an interface decorator — the registry option is the seam. |
-| `notifications.dispatch` / `amt.operator` | `ServerConfig.Notifier` / `ServerConfig.AMT` | **Candidate, non-gating.** No scenario drives them yet; add a harness case only when one does. |
+| Surface | Seam | Faulting technique | Test |
+|---|---|---|---|
+| `session.repository` | `ServerConfig.Sessions` ([`session.Repository`](../../server/internal/api/api.go)) | Substitute the fault-decorating `session.Repository` from [`faulttest`](../../server/internal/faulttest/ports.go). | [`TestFaultSuite_LiveSessionRefusedAtItsOpening`](../../server/internal/api/integration_fault_suite_test.go) |
+| `device.repository` | `ServerConfig.Devices` ([`device.Repository`](../../server/internal/api/api.go)) | Substitute the fault-decorating `device.Repository` from [`faulttest`](../../server/internal/faulttest/ports.go). | the `TestFaultSuite_*` cases in [`integration_fault_suite_test.go`](../../server/internal/api/integration_fault_suite_test.go) |
+| `api.before-handler` | chi middleware chain — `Recoverer` / `RequestTimeout(30s)` / `RateLimiter` in [`api.go`](../../server/internal/api/api.go) and [`middleware.go`](../../server/internal/api/middleware.go) | A handler-level fault, or the timeout handed in through `ServerConfig`. **Not a port** — do not substitute one. | [`TestFaultSuite_PanicRecovery`](../../server/internal/api/integration_fault_suite_test.go), [`TestInjectedRequestTimeoutReachesAPIRoutes`](../../server/tests/integration/middleware_ws_test.go) |
+| `agent.control-write` | [`AgentControl`](../../server/internal/api/api.go) (four `Send*`, two `Request*Sync`, `Meta()`) | The harness breaks the agent's control stream it owns, by closing it or by writing a bad frame — there is no `Close()` on the seam. | the `TestControlStream_*` cases in [`control_stream_faults_test.go`](../../server/tests/integration/control_stream_faults_test.go) |
+| `relay.registry` | [`relay.SessionRegistry`](../../server/internal/relay/relay.go) via [`relay.WithRegistry`](../../server/internal/relay/relay.go) | Inject a test-local registry through the constructor option: `degradedRegistry` in [`handlers_health_test.go`](../../server/internal/api/handlers_health_test.go) reports the store unreachable. `ServerConfig.Relay` is a concrete `*relay.Relay` and cannot be wrapped by an interface decorator — the registry option is the seam. | [`TestHealth_DrainsWhenRegistryDown`](../../server/internal/api/handlers_health_test.go), [`TestHealthz_LivenessIsDependencyFree`](../../server/internal/api/handlers_health_test.go) |
+| `notifications.dispatch` / `amt.operator` | `ServerConfig.Notifier` / `ServerConfig.AMT` | **Candidate, non-gating.** No scenario drives them yet; add a harness case only when one does. | none |
 
 The **gating core** in normal CI is `session.repository`, `device.repository`,
 and the `api.before-handler` middleware. The two repositories are `ServerConfig`
@@ -151,14 +151,12 @@ drills keep to staging.
 
 ## Harness actions
 
-| Action | Behavior asserted |
-|---|---|
-| `delay` | Context-aware timer that exits on cancellation; client-observed latency stays bounded and the server stays healthy. |
-| `timeout` | Waits for context expiry or returns a timeout-class error; the boundary maps it to the correct HTTP status with no leaked transaction or goroutine. |
-| `error` | Returns a typed boundary error; the handler maps it to the mapped HTTP status. |
-| `panic` | `middleware.Recoverer` turns the panic into a 500, telemetry records it, and the **next request succeeds**. |
-| `blocked` | Waits on context cancellation — models a hung dependency (replaces a literal deadlock); the request context cancels and the goroutine exits. |
-| `connection-close` | The harness closes the concrete connection it owns and asserts **server-side cleanup**: sends surface an error, the device transitions to offline, and no goroutine leaks. Agent-side reconnect is proven by the nightly network drill, not here. |
+| Action | Behavior asserted | Test |
+|---|---|---|
+| `delay` | Context-aware timer that exits on cancellation; the delayed call then reaches the real repository, in the caller's own customer. | [`TestFaultSuite_DelayIsBoundedThenDelegates`](../../server/internal/api/integration_fault_suite_test.go), [`TestFaultSuite_SlowReadKeepsTheCustomer`](../../server/internal/api/integration_fault_suite_test.go) |
+| `error` | Returns a typed boundary error; the handler maps it to the mapped HTTP status, and a concurrent unfaulted request is unaffected. | [`TestFaultSuite_RepositoryError`](../../server/internal/api/integration_fault_suite_test.go), [`TestFaultSuite_Isolation`](../../server/internal/api/integration_fault_suite_test.go), [`TestFaultSuite_LiveSessionRefusedAtItsOpening`](../../server/internal/api/integration_fault_suite_test.go) |
+| `panic` | `middleware.Recoverer` turns the panic into a 500, and the **next request succeeds**. | [`TestFaultSuite_PanicRecovery`](../../server/internal/api/integration_fault_suite_test.go) |
+| `connection-close` | The harness closes the concrete connection it owns and asserts **server-side cleanup**: sends surface an error, the device transitions to offline, and no goroutine leaks. Agent-side reconnect is proven by the nightly network drill, not here. | [`TestControlStream_SendAfterStreamCloseFailsAndReconciles`](../../server/tests/integration/control_stream_faults_test.go), [`TestControlStream_PartialFrameThenCloseDisconnectsAgent`](../../server/tests/integration/control_stream_faults_test.go), [`TestCatchUpSessionsConserveGoroutinesAndHeap`](../../server/tests/integration/catchup_conservation_test.go) |
 
 ## The nightly network drill
 
@@ -260,23 +258,21 @@ Executor legend: **H** = Go harness (in-process) · **IG** = ingress annotations
 **RUN** = scenario runner script ([`scripts/fault/`](../../scripts/fault)) ·
 **ND** = the nightly network drill through the link shaper.
 
-| Scenario | Executor | Expected outcome | Recovery budget |
-|---|---|---|---|
-| Slow API handler | H | Client-observed latency bounded by the API-group `RequestTimeout(30s)`; server stays healthy. | n/a |
-| Repository timeout | H | Boundary maps the timeout to `503`/`504`-class per handler; no leaked transaction or goroutine. | n/a |
-| Handler panic | H | `500` response; process survives and the next request returns `2xx`. | next request |
-| Hung dependency | H | Request context cancels; the blocked goroutine exits. | request deadline |
-| Agent control-write fault | H | Send surfaces a typed error; device → offline; no goroutine leak. Agent reconnect is proven by ND, not here. | n/a |
-| Relay connection drop | H | Both sides close cleanly; server-side cleanup completes and the reconnect path activates. | n/a |
-| WebSocket handshake failure | H / IG | Client gets a bounded failure and reconnects. | ≤ 30 s reconnect |
-| Edge 502 | IG | Public client gets the configured status; cleanup restores `2xx`. | on restore |
-| Edge 504 | IG | The proxy read timeout is shorter than the backend takes; public client times out; cleanup restores `2xx`. | on restore |
-| Pod deletion | RUN | Replacement pod ready within the **120 s** SLO; clients reconnect. | **≤ 120 s** |
-| Bad rollout | RUN | Rollout fails readiness; Helm rollback restores the prior image healthy. | ≤ 180 s rollback |
-| Machine outage, healthy recovery (S1) | ND | The machine comes back unaided, the hole in its charts fills to at least 95 %, and the alert it raised in the dark opens a room in the customer's queue. | **≤ 120 s** for the site to be watching it again, **≤ 35 s** for the reconnect itself |
-| Machine outage, thin-uplink recovery (S2) | ND | Live readings stay fresh while the site catches up; no machine loses its connection. | ≤ 90 s staleness |
-| One-way packet loss (S3) | ND | The machine holds its connection; no offline transition, no flap. | n/a — held throughout |
-| Satellite delay and re-addressing (S4) | ND | The connection stays open at 300 ms each way, and the session survives the machine returning on a new address. | ≤ 90 s after the change |
+| Scenario | Executor | Expected outcome | Recovery budget | Test |
+|---|---|---|---|---|
+| Slow API handler | H | A delayed repository call answers once the delay passes; the API-group `RequestTimeout(30s)` bounds what the client waits. | n/a | [`TestFaultSuite_DelayIsBoundedThenDelegates`](../../server/internal/api/integration_fault_suite_test.go), [`TestInjectedRequestTimeoutReachesAPIRoutes`](../../server/tests/integration/middleware_ws_test.go) |
+| Handler panic | H | `500` response; process survives and the next request returns `2xx`. | next request | [`TestFaultSuite_PanicRecovery`](../../server/internal/api/integration_fault_suite_test.go) |
+| Agent control-write fault | H | Send surfaces a typed error; device → offline; no goroutine leak. Agent reconnect is proven by ND, not here. | n/a | [`TestControlStream_SendAfterStreamCloseFailsAndReconciles`](../../server/tests/integration/control_stream_faults_test.go), [`TestCatchUpSessionsConserveGoroutinesAndHeap`](../../server/tests/integration/catchup_conservation_test.go) |
+| Relay connection drop | H | Either side closing mid-stream closes the other; the relay drops the session and gives back its goroutines. | n/a | [`TestRelayFaults_BrowserClosesMidStream`](../../server/tests/integration/relay_faults_test.go), [`TestRelayFaults_AgentClosesWithBufferedTraffic`](../../server/tests/integration/relay_faults_test.go), [`TestRelaySessionsConserveGoroutinesAndHeap`](../../server/tests/integration/conservation_test.go) |
+| Live session refused at its opening | H | A failed session lookup answers the browser's opening at once with `500` and opens nothing; the next opening after the fault clears carries the session. | next opening | [`TestFaultSuite_LiveSessionRefusedAtItsOpening`](../../server/internal/api/integration_fault_suite_test.go) |
+| Edge 502 | IG | Public client gets the configured status; cleanup restores `2xx`. | on restore | the `ingress-502` drill: [`ingress-apply.sh`](../../scripts/fault/ingress-apply.sh), [`ingress-restore.sh`](../../scripts/fault/ingress-restore.sh) |
+| Edge 504 | IG | The proxy read timeout is shorter than the backend takes; public client times out; cleanup restores `2xx`. | on restore | the `ingress-504` drill: [`ingress-apply.sh`](../../scripts/fault/ingress-apply.sh), [`ingress-restore.sh`](../../scripts/fault/ingress-restore.sh) |
+| Pod deletion | RUN | Replacement pod ready within the **120 s** SLO; clients reconnect. | **≤ 120 s** | the `pod-delete` drill: [`pod-delete.sh`](../../scripts/fault/pod-delete.sh) |
+| Bad rollout | RUN | Rollout fails readiness; Helm rollback restores the prior image healthy. | ≤ 180 s rollback | the `bad-rollout` drill: [`bad-rollout.sh`](../../scripts/fault/bad-rollout.sh) |
+| Machine outage, healthy recovery (S1) | ND | The machine comes back unaided, the hole in its charts fills to at least 95 %, and the alert it raised in the dark opens a room in the customer's queue. | **≤ 120 s** for the site to be watching it again, **≤ 35 s** for the reconnect itself | S1 in [`network-drill.sh`](../../scripts/fault/network-drill.sh) |
+| Machine outage, thin-uplink recovery (S2) | ND | Live readings stay fresh while the site catches up; no machine loses its connection. | ≤ 90 s staleness | S2 in [`network-drill.sh`](../../scripts/fault/network-drill.sh) |
+| One-way packet loss (S3) | ND | The machine holds its connection; no offline transition, no flap. | n/a — held throughout | S3 in [`network-drill.sh`](../../scripts/fault/network-drill.sh) |
+| Satellite delay and re-addressing (S4) | ND | The connection stays open at 300 ms each way, and the session survives the machine returning on a new address. | ≤ 90 s after the change | S4 in [`network-drill.sh`](../../scripts/fault/network-drill.sh) |
 
 ### Recovery budgets
 
@@ -310,8 +306,9 @@ per-tx `SET LOCAL app.current_tenant` — see [Database](../architecture/Databas
 [ADR-041](../adr/ADR-041-postgres-row-level-security.md)). Every harness fault
 decorator **threads the request `context.Context` through unchanged**, so the
 tenant GUC still propagates and a fault can never drop or cross a tenant
-context. The fault suite proves this with a cross-tenant-leak assertion around a
-substituted decorator.
+context. [`TestFaultSuite_SlowReadKeepsTheCustomer`](../../server/internal/api/integration_fault_suite_test.go) proves it: a
+member's device list, held by a delay at the decorator, carries its own
+customer's machine and no other customer's.
 
 ## Gating the deploy
 

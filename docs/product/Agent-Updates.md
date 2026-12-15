@@ -53,6 +53,9 @@ Manifests reach the server two ways:
 | Device detail page | An **upgrade** button appears for one device when a newer manifest matches its operating system and architecture |
 | Device list | **Upgrade all agents** pushes to every outdated device, choosing each machine's newest matching build and reporting per-device success and failure counts |
 
+A push reaches the administrator's own tenant only. A machine of another tenant
+never takes the build, even when the push names it.
+
 ### Matching a build to a machine
 
 Agents report their platform the way the host names it (`Ubuntu 22.04.4 LTS`,

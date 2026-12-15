@@ -305,7 +305,11 @@ next phase's wind-down cancels none of them
 ([`sequence.go`](../../server/tests/loadtest/sequence.go)). The bundle records the
 share of the wave that came online and the 95th percentile of each machine's time
 from its dial, certificate in hand, to online; enrolment stays outside that time,
-since a machine returning after a power cut is already enrolled. The spike holds
+since a machine returning after a power cut is already enrolled. The spike's fleet
+is installed before its walk for the same reason, as the burst's is: 1,500 machines
+enrolling in the wave queued on their token's one use-count row, and technicians'
+device lists waited 1.9 s at the median behind them where an installed fleet's took
+3 ms. The spike holds
 both: every machine of the wave online, and 95% of them within 5 s
 ([`spike.yaml`](../../load/profiles/spike.yaml)). No remote-management product
 publishes such a number: NinjaOne, Datto, ConnectWise, MeshCentral and Netdata

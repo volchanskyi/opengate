@@ -85,6 +85,11 @@ on:
         required: false
         type: boolean
         default: false
+      install-first:
+        description: "Installs the fleet first, so its walk is a return of machines already installed"
+        required: false
+        type: boolean
+        default: false
       journeys:
         description: "The technician scenarios k6 runs beside the fleet, separated by spaces"
         required: false
@@ -121,6 +126,7 @@ jobs:
       HOLD: ${{ inputs.hold }}
       CATCH_UP: ${{ inputs.catch-up }}
       BURST: ${{ inputs.burst }}
+      INSTALL_FIRST: ${{ inputs.install-first }}
       JOURNEYS: ${{ inputs.journeys }}
       # The harness records these caps as the target's fingerprint, so they match the container.
       PERF_SERVER_CPUS: ${{ inputs.server-cpus }}
@@ -304,10 +310,14 @@ jobs:
             TECHNICIAN_SHARE=(scripts/loadtest-generator-share.sh --slice opengate-technicians.slice "$TECHNICIAN_CPUS" "$TECHNICIAN_MEMORY" --)
             TECHNICIAN_CGROUP=opengate.slice/opengate-technicians.slice
           fi
-          # The catch-up fleet is installed first and returns after an hour away, technicians beside it,
-          # and a machine refused at its dial redials as the agent does until the run ends.
           WALK=()
           DESCRIPTION="compose stack, $PERF_SERVER_CPUS processors"
+          # A fleet installed first walks as machines already enrolled, so none enrols in the walk.
+          if [ "$INSTALL_FIRST" = true ]; then
+            WALK=(-enrol-first)
+          fi
+          # The catch-up fleet is installed first and returns after an hour away, technicians beside it,
+          # and a machine refused at its dial redials as the agent does until the run ends.
           if [ "$CATCH_UP" = true ]; then
             WALK=(-backfill-gap=1h -retry-deferred -enrol-first -live-every=60s -reconnect)
             DESCRIPTION="compose stack, production's limits, $PERF_SERVER_CPUS processors"
