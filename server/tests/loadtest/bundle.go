@@ -59,11 +59,6 @@ type FixtureCounts struct {
 	// it was not measured.
 	DatabaseBytes   int64 `json:"database_bytes,omitempty"`
 	TelemetrySeries int64 `json:"telemetry_series,omitempty"`
-	// FiledDevices is how many machines the run filed under a customer and one of its sites.
-	// It is a pointer because a run with no fixture filed for nobody, which differs from nought.
-	FiledDevices *int `json:"filed_devices,omitempty"`
-	// FilingRefusals is how many filings the server refused.
-	FilingRefusals *int `json:"filing_refusals,omitempty"`
 }
 
 // PhaseResult is one phase's account of itself.

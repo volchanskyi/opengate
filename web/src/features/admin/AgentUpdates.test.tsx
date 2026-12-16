@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useUpdateStore } from '../devices';
+import { useOrganizationStore } from '../organizations';
 import { useToastStore } from '../../lib/feedback/toast-store';
 import { AgentUpdates } from './AgentUpdates';
 
@@ -18,11 +19,28 @@ const fakeToken = {
   token: 'abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
   label: 'Production',
   created_by: 'u1',
+  organization_id: 'acme',
+  site_id: 'acme-hq',
   max_uses: 10,
   use_count: 3,
   expires_at: '2099-01-01T00:00:00Z',
   created_at: '2024-01-01T00:00:00Z',
 };
+
+const acme = {
+  id: 'acme', name: 'Acme', is_default: true,
+  created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-01T00:00:00Z',
+};
+
+const headOffice = {
+  id: 'acme-hq', name: 'Head Office', organization_id: 'acme',
+  created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-01T00:00:00Z',
+};
+
+/** Picks Acme in the open token form, which every create needs. */
+function pickAcme() {
+  fireEvent.change(screen.getByLabelText('Customer'), { target: { value: 'acme' } });
+}
 
 const noopFetch = vi.fn();
 const noopCreate = vi.fn();
@@ -38,9 +56,12 @@ describe('AgentUpdates', () => {
       error: null,
       fetchManifests: noopFetch,
       fetchEnrollmentTokens: noopFetch,
+      fetchTokenSites: noopFetch,
+      tokenSites: [headOffice],
       createEnrollmentToken: noopCreate,
       deleteEnrollmentToken: noopDelete,
     });
+    useOrganizationStore.setState({ organizations: [acme], fetchOrganizations: noopFetch });
   });
 
   it('renders page title', () => {
@@ -90,6 +111,8 @@ describe('AgentUpdates', () => {
 
     await userEvent.click(screen.getByText('Create Token'));
 
+    pickAcme();
+    fireEvent.change(screen.getByLabelText('Site'), { target: { value: 'acme-hq' } });
     const labelInput = screen.getByPlaceholderText('e.g. Production rollout');
     await userEvent.clear(labelInput);
     await userEvent.type(labelInput, 'My token');
@@ -97,10 +120,26 @@ describe('AgentUpdates', () => {
     await userEvent.click(screen.getByText('Create'));
 
     expect(createFn).toHaveBeenCalledWith({
+      organization_id: 'acme',
+      site_id: 'acme-hq',
       label: 'My token',
       max_uses: 0,
       expires_in_hours: 24,
     });
+  });
+
+  it('creating stays off until a customer is picked', async () => {
+    render(<AgentUpdates />);
+    await userEvent.click(screen.getByText('Create Token'));
+
+    expect(screen.getByText('Create')).toBeDisabled();
+    pickAcme();
+    expect(screen.getByText('Create')).toBeEnabled();
+  });
+
+  it('the token table names where each token places its machines', () => {
+    render(<AgentUpdates />);
+    expect(screen.getByText('Acme / Head Office')).toBeInTheDocument();
   });
 
   it('submitting the token form stays on the page', async () => {
@@ -232,6 +271,7 @@ describe('AgentUpdates', () => {
     useUpdateStore.setState({ createEnrollmentToken: createFn });
     render(<AgentUpdates />);
     await userEvent.click(screen.getByText('Create Token'));
+    pickAcme();
     const labelInput = screen.getByPlaceholderText('e.g. Production rollout');
     await userEvent.type(labelInput, 'Pilot');
     await userEvent.click(screen.getByText('Create'));
@@ -244,10 +284,11 @@ describe('AgentUpdates', () => {
     useUpdateStore.setState({ createEnrollmentToken: createFn });
     render(<AgentUpdates />);
     await userEvent.click(screen.getByText('Create Token'));
+    pickAcme();
     const maxUses = screen.getByLabelText('Max Uses (0 = unlimited)') as HTMLInputElement;
     await userEvent.clear(maxUses);
     await userEvent.click(screen.getByText('Create'));
-    expect(createFn).toHaveBeenCalledWith({ label: '', max_uses: 0, expires_in_hours: 24 });
+    expect(createFn).toHaveBeenCalledWith({ organization_id: 'acme', label: '', max_uses: 0, expires_in_hours: 24 });
   });
 
   it('Expires In input falls back to 24 when blanked', async () => {
@@ -255,10 +296,11 @@ describe('AgentUpdates', () => {
     useUpdateStore.setState({ createEnrollmentToken: createFn });
     render(<AgentUpdates />);
     await userEvent.click(screen.getByText('Create Token'));
+    pickAcme();
     const expires = screen.getByLabelText('Expires In (hours)') as HTMLInputElement;
     await userEvent.clear(expires);
     await userEvent.click(screen.getByText('Create'));
-    expect(createFn).toHaveBeenCalledWith({ label: '', max_uses: 0, expires_in_hours: 24 });
+    expect(createFn).toHaveBeenCalledWith({ organization_id: 'acme', label: '', max_uses: 0, expires_in_hours: 24 });
   });
 
   it('Uses cell shows "/max" when max_uses > 0', () => {

@@ -65,6 +65,12 @@ func (p *PostgresPurger) DeleteDevice(ctx context.Context, tenantID, deviceID uu
 			`DELETE FROM device_certificates WHERE device_id = $1`, deviceID); err != nil {
 			return fmt.Errorf("delete device certificates: %w", err)
 		}
+		// The enrolment keeps counting against its token, and stops naming the machine.
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE enrollment_uses SET device_id = NULL WHERE tenant_id = $1 AND device_id = $2`,
+			tenantID, deviceID); err != nil {
+			return fmt.Errorf("clear device enrolment: %w", err)
+		}
 		return nil
 	})
 }
@@ -84,6 +90,12 @@ func (p *PostgresPurger) DeleteTenantDevices(ctx context.Context, tenantID uuid.
 			`DELETE FROM device_certificates
 			  WHERE device_id IN (SELECT id FROM devices WHERE tenant_id = $1)`, tenantID); err != nil {
 			return fmt.Errorf("delete tenant device certificates: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE enrollment_uses SET device_id = NULL
+			  WHERE tenant_id = $1 AND device_id IN (SELECT id FROM devices WHERE tenant_id = $1)`,
+			tenantID); err != nil {
+			return fmt.Errorf("clear tenant device enrolments: %w", err)
 		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM devices WHERE tenant_id = $1`, tenantID)
 		if err != nil {

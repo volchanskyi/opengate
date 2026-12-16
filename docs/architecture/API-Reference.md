@@ -123,7 +123,7 @@ const { data, error } = await api.GET('/api/v1/sites');
 | `/api/v1/amt/devices/{uuid}/power` | POST | JWT | Send AMT power command (on/cycle/soft-off/hard-reset) to the AMT connection identified by `uuid`, which must belong to a device in the caller's tenant |
 | `/api/v1/enroll/{token}` | POST | No | Enroll agent: ignores the CSR's subject and returns the device number the server chose, its certificate, and the trust bundle |
 | `/api/v1/server/ca` | GET | No | Get server CA certificate PEM |
-| `/api/v1/enrollment-tokens` | POST | JWT (admin) | Create enrollment token |
+| `/api/v1/enrollment-tokens` | POST | JWT (admin) | Create an enrollment token for a customer and, optionally, one of its sites |
 | `/api/v1/enrollment-tokens` | GET | JWT (admin) | List enrollment tokens |
 | `/api/v1/enrollment-tokens/{id}` | DELETE | JWT (admin) | Delete enrollment token |
 | `/api/v1/updates/manifests` | GET | No | List agent update manifests |
@@ -288,6 +288,14 @@ added later without it fails the suite.
 Customer names are unique within a tenant, not globally. Retiring a customer
 keeps its devices and its history and takes it out of the working set; deleting
 one takes its devices with it, and a tenant's last customer cannot be deleted.
+Each customer carries `is_default`, true for the one a machine or site naming no
+customer joins, so a script minting a token for it finds it in the list.
+
+An enrollment token names the customer its machines join, `organization_id`, and
+may name one of that customer's sites, `site_id`. Creating one answers `400` for
+a token with no customer, a customer outside the caller's tenant, or a site of
+another customer. A machine lands in the token's customer and site at its first
+sign-in.
 
 ### Sites
 

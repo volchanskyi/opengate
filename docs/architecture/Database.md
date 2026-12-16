@@ -195,10 +195,26 @@ The `enrollment_tokens` table tracks tokens used for agent CSR enrollment:
 | `token` | TEXT UQ | The enrollment token string |
 | `label` | TEXT | Human-readable label |
 | `created_by` | UUID FK | References `users(id)` |
+| `organization_id` | UUID FK | The customer its machines land in; References `organizations(id)`, CASCADE delete |
+| `site_id` | UUID | The site of that customer its machines land in, or empty; the pair references `sites(organization_id, id)`, and deleting the site empties it |
 | `max_uses` | INTEGER | Maximum allowed enrollments (0 = unlimited) |
-| `use_count` | INTEGER | Current enrollment count |
 | `expires_at` | TIMESTAMPTZ | Expiration timestamp |
 | `created_at` | TIMESTAMPTZ | Creation timestamp |
+
+Each enrolment writes a row of its own to `enrollment_uses`, and a token's use
+count is the number of its rows, so the enrolments of a rollout touch no shared
+row:
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID PK | Identifier |
+| `token_id` | UUID FK | References `enrollment_tokens(id)`, CASCADE delete; indexed |
+| `device_id` | UUID | The machine the use enrolled; empty while its certificate is issued, and cleared when the machine is removed; indexed, since a machine's first sign-in reads its token's place through it |
+| `enrolled_at` | TIMESTAMPTZ | When the use was written |
+
+An enrolment on a token with a limit locks the token's row while it counts the
+uses and writes its own, so the limit holds however many machines arrive at
+once. An enrolment on a token with no limit takes no lock.
 
 ### Device updates
 
@@ -547,6 +563,11 @@ eleven SQLite migrations into a single flat Postgres-native migration:
 - [`024_rollout_by_hand`](../../server/internal/db/migrations/024_rollout_by_hand.up.sql)
   drops the rollout's two waiting periods and its stage clock; an administrator
   moves a rule's stage.
+- [`025_enrollment_uses`](../../server/internal/db/migrations/025_enrollment_uses.up.sql)
+  adds `enrollment_uses`, writes one row naming no machine for each counted use,
+  dated at its token's creation, and drops `enrollment_tokens.use_count`. It
+  gives each token its customer and site, the tenant's default customer for a
+  token already there, and deletes a token whose tenant has no customer.
 - Each of the above has a matching `.down.sql` walked by the rollback rehearsal.
 
 The automated rollback/dump rehearsal lives in

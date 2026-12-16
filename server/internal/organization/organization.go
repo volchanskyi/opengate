@@ -35,6 +35,8 @@ var ErrNameRequired = errors.New("organization name is required")
 type Organization struct {
 	ID   ID     `json:"id"`
 	Name string `json:"name"`
+	// IsDefault marks the tenant's default customer, the one a machine or site naming none joins.
+	IsDefault bool `json:"is_default"`
 	// ArchivedAt is set when the customer is retired; its devices and history stay.
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`

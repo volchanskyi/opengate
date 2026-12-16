@@ -6,14 +6,18 @@ import type { components } from '../../../types/api';
 
 type AgentManifest = components['schemas']['AgentManifest'];
 type EnrollmentToken = components['schemas']['EnrollmentToken'];
+type Site = components['schemas']['Site'];
 
 interface UpdateState {
   manifests: AgentManifest[];
   enrollmentTokens: EnrollmentToken[];
+  /** Every site of the tenant, which a new token may place its machines in. */
+  tokenSites: Site[];
   isLoading: boolean;
   error: string | null;
   fetchManifests: () => Promise<void>;
   fetchEnrollmentTokens: () => Promise<void>;
+  fetchTokenSites: () => Promise<void>;
   createEnrollmentToken: (body: components['schemas']['CreateEnrollmentTokenRequest']) => Promise<void>;
   deleteEnrollmentToken: (id: string) => Promise<void>;
   cleanupInactiveTokens: () => Promise<number>;
@@ -22,6 +26,7 @@ interface UpdateState {
 export const useUpdateStore = create<UpdateState>((set, get) => ({
   manifests: [],
   enrollmentTokens: [],
+  tokenSites: [],
   isLoading: false,
   error: null,
 
@@ -33,6 +38,11 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
   fetchEnrollmentTokens: async () => {
     const res = await apiAction(set, () => api.GET('/api/v1/enrollment-tokens'));
     if (res.ok) set({ enrollmentTokens: res.data });
+  },
+
+  fetchTokenSites: async () => {
+    const res = await apiAction(set, () => api.GET('/api/v1/sites'));
+    if (res.ok) set({ tokenSites: res.data });
   },
 
   createEnrollmentToken: async (body) => {

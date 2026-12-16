@@ -307,8 +307,8 @@ share of the wave that came online and the 95th percentile of each machine's tim
 from its dial, certificate in hand, to online; enrolment stays outside that time,
 since a machine returning after a power cut is already enrolled. The spike's fleet
 is installed before its walk for the same reason, as the burst's is: 1,500 machines
-enrolling in the wave queued on their token's one use-count row, and technicians'
-device lists waited 1.9 s at the median behind them where an installed fleet's took
+enrolling in the wave hold the database at its processor limit, and technicians'
+device lists wait 2 s at the median behind them where an installed fleet's take
 3 ms. The spike holds
 both: every machine of the wave online, and 95% of them within 5 s
 ([`spike.yaml`](../../load/profiles/spike.yaml)). No remote-management product

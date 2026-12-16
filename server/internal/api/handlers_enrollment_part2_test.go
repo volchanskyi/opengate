@@ -2,10 +2,14 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"net/http"
 	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/volchanskyi/opengate/server/internal/dbtx"
+	"github.com/volchanskyi/opengate/server/internal/testutil"
 )
 
 func TestCreateEnrollmentToken(t *testing.T) {
@@ -17,7 +21,9 @@ func TestCreateEnrollmentToken(t *testing.T) {
 		label := "test-token"
 		maxUses := 5
 		expiresInHours := 48
+		customer := defaultCustomerOf(t, srv)
 		body := CreateEnrollmentTokenRequest{
+			OrganizationId: customer,
 			Label:          &label,
 			MaxUses:        &maxUses,
 			ExpiresInHours: &expiresInHours,
@@ -31,6 +37,8 @@ func TestCreateEnrollmentToken(t *testing.T) {
 		assert.Equal(t, "test-token", tok.Label)
 		assert.Equal(t, 5, tok.MaxUses)
 		assert.Equal(t, 0, tok.UseCount)
+		assert.Equal(t, customer, tok.OrganizationId)
+		assert.Nil(t, tok.SiteId)
 		assert.NotEmpty(t, tok.Token)
 		assert.Len(t, tok.Token, 64) // 32 bytes hex
 	})
@@ -53,6 +61,40 @@ func TestCreateEnrollmentToken(t *testing.T) {
 	})
 }
 
+func TestCreateEnrollmentTokenPlacesItsMachinesInATenantCustomer(t *testing.T) {
+	t.Parallel()
+	srv, cfg := newTestServerWithCert(t)
+	_, adminToken := seedTestUser(t, srv, cfg, "admin@test.com", true)
+	ctx := testTenantContext(t)
+	acme := testutil.SeedOrganization(t, ctx, srv.store, "Acme")
+	headOffice := testutil.SeedSiteIn(t, ctx, srv.store, acme)
+	elsewhere := testutil.SeedSite(t, ctx, srv.store)
+	otherTenant := uuid.New()
+	testutil.EnsureTenant(t, ctx, srv.store, otherTenant, "Other "+otherTenant.String()[:8])
+	theirs := testutil.DefaultCustomer(t, dbtx.WithTenant(ctx, otherTenant, false), srv.store)
+
+	t.Run("a customer and one of its sites", func(t *testing.T) {
+		tok := createEnrollmentTokenViaAPI(t, srv, adminToken,
+			CreateEnrollmentTokenRequest{OrganizationId: acme, SiteId: &headOffice.ID})
+		assert.Equal(t, acme, tok.OrganizationId)
+		require.NotNil(t, tok.SiteId)
+		assert.Equal(t, headOffice.ID, *tok.SiteId)
+	})
+
+	refused := map[string]CreateEnrollmentTokenRequest{
+		"no customer":                  {},
+		"another tenant's customer":    {OrganizationId: theirs},
+		"a site of another customer":   {OrganizationId: acme, SiteId: &elsewhere.ID},
+		"a customer that is not there": {OrganizationId: uuid.New()},
+	}
+	for name, body := range refused {
+		t.Run(name+" is refused", func(t *testing.T) {
+			w := doRequest(srv, http.MethodPost, "/api/v1/enrollment-tokens", adminToken, body)
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+		})
+	}
+}
+
 func TestListEnrollmentTokens(t *testing.T) {
 	t.Parallel()
 	t.Run("returns created tokens", func(t *testing.T) {
@@ -62,7 +104,7 @@ func TestListEnrollmentTokens(t *testing.T) {
 		// Create two tokens.
 		for _, label := range []string{"token-1", "token-2"} {
 			l := label
-			body := CreateEnrollmentTokenRequest{Label: &l}
+			body := CreateEnrollmentTokenRequest{OrganizationId: defaultCustomerOf(t, srv), Label: &l}
 			w := doRequest(srv, http.MethodPost, "/api/v1/enrollment-tokens", adminToken, body)
 			require.Equal(t, http.StatusCreated, w.Code)
 		}

@@ -8,7 +8,7 @@ vi.mock('../../lib/api', () => ({
   api: { GET: vi.fn().mockResolvedValue({ data: [], response: { ok: true } }) },
 }));
 
-const contoso = { id: 'org-1', name: 'Contoso', created_at: '', updated_at: '' };
+const contoso = { id: 'org-1', name: 'Contoso', is_default: true, created_at: '', updated_at: '' };
 
 function HostList() {
   const customer = useCustomerGate();

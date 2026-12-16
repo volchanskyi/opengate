@@ -17,6 +17,7 @@ var tenantTables = []string{
 	"audit_events",
 	"amt_devices",
 	"enrollment_tokens",
+	"enrollment_uses",
 	"security_groups",
 	"security_group_members",
 	"device_updates",

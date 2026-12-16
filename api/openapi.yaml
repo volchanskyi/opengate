@@ -127,7 +127,7 @@ components:
 
     Organization:
       type: object
-      required: [id, name, created_at, updated_at]
+      required: [id, name, is_default, created_at, updated_at]
       description: >-
         One customer inside a tenant. The tenant is the boundary the database
         enforces; an organization is who the work is for, and every device
@@ -138,6 +138,11 @@ components:
           format: uuid
         name:
           type: string
+        is_default:
+          type: boolean
+          description: >-
+            Whether this is the tenant's default customer, the one a machine or site naming
+            no customer joins.
         archived_at:
           type: string
           format: date-time
@@ -938,7 +943,7 @@ components:
 
     EnrollmentToken:
       type: object
-      required: [id, token, label, created_by, max_uses, use_count, expires_at, created_at]
+      required: [id, token, label, created_by, organization_id, max_uses, use_count, expires_at, created_at]
       properties:
         id:
           type: string
@@ -950,6 +955,16 @@ components:
         created_by:
           type: string
           format: uuid
+        organization_id:
+          type: string
+          format: uuid
+          description: The customer a machine enrolled with this token lands in.
+        site_id:
+          type: string
+          format: uuid
+          description: >-
+            The site of that customer the machine lands in; absent for a token that places
+            machines under the customer alone, and cleared when the site is deleted.
         max_uses:
           type: integer
         use_count:
@@ -963,7 +978,16 @@ components:
 
     CreateEnrollmentTokenRequest:
       type: object
+      required: [organization_id]
       properties:
+        organization_id:
+          type: string
+          format: uuid
+          description: The customer the token's machines land in.
+        site_id:
+          type: string
+          format: uuid
+          description: A site of that customer the token's machines land in.
         label:
           type: string
           default: ""
@@ -3964,6 +3988,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EnrollmentToken"
+        "400":
+          description: No customer named, or a customer or site the tenant does not hold
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "401":
           description: Unauthorized
           content:

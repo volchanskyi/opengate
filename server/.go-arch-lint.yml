@@ -59,6 +59,10 @@ components:
   bufpool:
     in: internal/bufpool
 
+  # The observe module times a repository call for a decorator and imports stdlib only.
+  observe:
+    in: internal/observe
+
   # The telemetry module owns numeric VictoriaMetrics access and the Postgres RLS process table.
   telemetry:
     in: internal/telemetry
@@ -107,6 +111,7 @@ deps:
   update:
     mayDependOn:
       - dbtx
+      - observe
     anyVendorDeps: true
     deepScan: false
   auth:
@@ -117,6 +122,7 @@ deps:
   device:
     mayDependOn:
       - dbtx
+      - observe
     anyVendorDeps: true
     deepScan: false
   notifications:
@@ -165,6 +171,11 @@ deps:
     anyVendorDeps: true
     deepScan: false
   bufpool:
+    mayDependOn: []
+    anyVendorDeps: true
+    deepScan: false
+  observe:
+    # Its Observer is duck-typed, so metrics.Metrics meets it without an import.
     mayDependOn: []
     anyVendorDeps: true
     deepScan: false

@@ -28,13 +28,23 @@ target host, and the device appears in the device list.
 
 1. Open **Add Device** (`/setup`).
 2. Under **Enrollment tokens**, create one with:
+   - the **customer** its machines join — **Create** stays off until one is picked;
+   - a **site** of that customer, or **No site** to keep its machines under the
+     customer alone;
    - a **label**, so you can tell later what it was for;
    - a **use cap** — how many machines may enrol with it;
    - an **expiry**.
 3. The token value can be revealed and copied, or masked again.
 
-Tokens are listed with their use count and expiry. A token that has expired or
-exhausted its uses stops working; inactive tokens can be cleaned up in bulk from
+Tokens are listed with where they place their machines, their use count and
+their expiry. A machine installed with a token appears in its customer and site
+the first time it connects, and stays wherever a technician later moves it.
+Deleting a site keeps its tokens working under their customer, with no site;
+deleting a customer deletes its tokens with its machines. The count is kept per
+enrolment: each machine that enrols adds one, and a removed machine still counts
+against the token it used. A token that has expired or exhausted its uses stops
+working, and its cap holds exactly however many machines install at once;
+inactive tokens can be cleaned up in bulk from
 [Agent Updates settings](./Agent-Updates.md#enrollment-tokens).
 
 > **Important:** An enrollment token authorises a machine to join the tenant.

@@ -100,6 +100,7 @@ func organizationToAPI(o *organization.Organization) Organization {
 	return Organization{
 		Id:         o.ID,
 		Name:       o.Name,
+		IsDefault:  o.IsDefault,
 		ArchivedAt: o.ArchivedAt,
 		CreatedAt:  o.CreatedAt,
 		UpdatedAt:  o.UpdatedAt,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useUpdateStore } from '../devices';
+import { useOrganizationStore } from '../organizations';
 import { useAuthStore } from '../../state/auth-store';
 import { isTokenActive } from '../../lib/token-status';
 import { EnrollmentTokenForm } from './EnrollmentTokenForm';
@@ -12,6 +13,10 @@ export function AgentSetupPage() {
   const fetchEnrollmentTokens = useUpdateStore((s) => s.fetchEnrollmentTokens);
   const createEnrollmentToken = useUpdateStore((s) => s.createEnrollmentToken);
   const deleteEnrollmentToken = useUpdateStore((s) => s.deleteEnrollmentToken);
+  const tokenSites = useUpdateStore((s) => s.tokenSites);
+  const fetchTokenSites = useUpdateStore((s) => s.fetchTokenSites);
+  const customers = useOrganizationStore((s) => s.organizations);
+  const fetchOrganizations = useOrganizationStore((s) => s.fetchOrganizations);
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [showTokenForm, setShowTokenForm] = useState(false);
@@ -19,8 +24,10 @@ export function AgentSetupPage() {
   useEffect(() => {
     if (user?.is_admin) {
       fireAndForget(fetchEnrollmentTokens());
+      fireAndForget(fetchOrganizations());
+      fireAndForget(fetchTokenSites());
     }
-  }, [fetchEnrollmentTokens, user?.is_admin]);
+  }, [fetchEnrollmentTokens, fetchOrganizations, fetchTokenSites, user?.is_admin]);
 
   const activeToken = enrollmentTokens.find(
     (t) => isTokenActive(t.expires_at, t.max_uses, t.use_count)
@@ -37,7 +44,7 @@ export function AgentSetupPage() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const handleCreateToken = async (form: { label: string; max_uses: number; expires_in_hours: number }) => {
+  const handleCreateToken = async (form: Parameters<typeof createEnrollmentToken>[0]) => {
     await createEnrollmentToken(form);
   };
 
@@ -70,6 +77,8 @@ export function AgentSetupPage() {
       {user?.is_admin && (
         <EnrollmentTokenForm
           enrollmentTokens={enrollmentTokens}
+          customers={customers}
+          sites={tokenSites}
           showTokenForm={showTokenForm}
           setShowTokenForm={setShowTokenForm}
           copiedField={copiedField}

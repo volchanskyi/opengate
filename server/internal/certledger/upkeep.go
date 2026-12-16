@@ -8,55 +8,63 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/volchanskyi/opengate/server/internal/dbtx"
 )
 
 // RenewalsSince counts the renewals issued for a device since a time, read from the table so the
 // count survives a restart.
 func (s *Store) RenewalsSince(ctx context.Context, deviceID uuid.UUID, since time.Time) (int, error) {
-	var n int
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT count(*) FROM device_certificates
-		  WHERE device_id = $1 AND source = 'renew' AND issued_at > $2`, deviceID, since).Scan(&n); err != nil {
-		return 0, fmt.Errorf("count renewals: %w", err)
-	}
-	return n, nil
+	return dbtx.Held(ctx, s.db, func() (int, error) {
+		var n int
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT count(*) FROM device_certificates
+			  WHERE device_id = $1 AND source = 'renew' AND issued_at > $2`, deviceID, since).Scan(&n); err != nil {
+			return 0, fmt.Errorf("count renewals: %w", err)
+		}
+		return n, nil
+	})
 }
 
 // OldestRenewalSince is the issue time of the oldest renewal since a time, which sets when the
 // next renewal is allowed.
 func (s *Store) OldestRenewalSince(ctx context.Context, deviceID uuid.UUID, since time.Time) (time.Time, error) {
-	var at sql.NullTime
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT min(issued_at) FROM device_certificates
-		  WHERE device_id = $1 AND source = 'renew' AND issued_at > $2`, deviceID, since).Scan(&at); err != nil {
-		return time.Time{}, fmt.Errorf("oldest renewal: %w", err)
-	}
-	return at.Time, nil
+	return dbtx.Held(ctx, s.db, func() (time.Time, error) {
+		var at sql.NullTime
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT min(issued_at) FROM device_certificates
+			  WHERE device_id = $1 AND source = 'renew' AND issued_at > $2`, deviceID, since).Scan(&at); err != nil {
+			return time.Time{}, fmt.Errorf("oldest renewal: %w", err)
+		}
+		return at.Time, nil
+	})
 }
 
 // Prune deletes certificates that can admit nothing: superseded, and expired past the grace.
 func (s *Store) Prune(ctx context.Context, now time.Time, grace time.Duration) (int, error) {
-	cutoff := now.Add(-grace)
-	s.mu.RLock()
-	var doomed []Fingerprint
-	for _, e := range s.byPrint {
-		if e.NotAfter.Before(cutoff) && s.supersededLocked(e) {
-			doomed = append(doomed, e.Fingerprint)
+	return dbtx.Held(ctx, s.db, func() (int, error) {
+		cutoff := now.Add(-grace)
+		s.mu.RLock()
+		var doomed []Fingerprint
+		for _, e := range s.byPrint {
+			if e.NotAfter.Before(cutoff) && s.supersededLocked(e) {
+				doomed = append(doomed, e.Fingerprint)
+			}
 		}
-	}
-	s.mu.RUnlock()
-	if len(doomed) == 0 {
-		return 0, nil
-	}
+		s.mu.RUnlock()
+		if len(doomed) == 0 {
+			return 0, nil
+		}
 
-	for _, fp := range doomed {
-		if _, err := s.db.ExecContext(ctx,
-			`DELETE FROM device_certificates WHERE fingerprint = $1`, fp[:]); err != nil {
-			return 0, fmt.Errorf("prune certificate ledger: %w", err)
+		for _, fp := range doomed {
+			if _, err := s.db.ExecContext(ctx,
+				`DELETE FROM device_certificates WHERE fingerprint = $1`, fp[:]); err != nil {
+				return 0, fmt.Errorf("prune certificate ledger: %w", err)
+			}
 		}
-	}
-	s.forget(doomed)
-	return len(doomed), nil
+		s.forget(doomed)
+		return len(doomed), nil
+	})
 }
 
 // ForgetDevice drops a purged device's certificates from the index.

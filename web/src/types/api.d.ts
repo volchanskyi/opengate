@@ -1329,6 +1329,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /** @description Whether this is the tenant's default customer, the one a machine or site naming no customer joins. */
+            is_default: boolean;
             /**
              * Format: date-time
              * @description Set when the customer is retired. An archived organization keeps its devices and its history and is simply out of the working set.
@@ -1739,6 +1741,16 @@ export interface components {
             label: string;
             /** Format: uuid */
             created_by: string;
+            /**
+             * Format: uuid
+             * @description The customer a machine enrolled with this token lands in.
+             */
+            organization_id: string;
+            /**
+             * Format: uuid
+             * @description The site of that customer the machine lands in; absent for a token that places machines under the customer alone, and cleared when the site is deleted.
+             */
+            site_id?: string;
             max_uses: number;
             use_count: number;
             /** Format: date-time */
@@ -1747,6 +1759,16 @@ export interface components {
             created_at: string;
         };
         CreateEnrollmentTokenRequest: {
+            /**
+             * Format: uuid
+             * @description The customer the token's machines land in.
+             */
+            organization_id: string;
+            /**
+             * Format: uuid
+             * @description A site of that customer the token's machines land in.
+             */
+            site_id?: string;
             /** @default  */
             label: string;
             /** @default 0 */
@@ -4572,6 +4594,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnrollmentToken"];
+                };
+            };
+            /** @description No customer named, or a customer or site the tenant does not hold */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Unauthorized */

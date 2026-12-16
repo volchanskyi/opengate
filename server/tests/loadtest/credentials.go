@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"sync"
@@ -15,52 +14,39 @@ type agentCredentials interface {
 }
 
 // newAgentCredentials enrols every machine through the server, which admits only the
-// certificates it recorded issuing.
-func newAgentCredentials(enrollURL, enrollToken string) (agentCredentials, error) {
+// certificates it recorded issuing; tokenFor names the token the machine at an index spends.
+func newAgentCredentials(enrollURL string, tokenFor func(index int) string) (agentCredentials, error) {
 	if enrollURL == "" {
 		return nil, errors.New("the harness enrols through the server: pass -enroll-url, since the server admits only the certificates it issued")
 	}
-	if enrollToken == "" {
+	if tokenFor(0) == "" {
 		return nil, errors.New("enrolling needs a token; mint one through the admin API before the run")
 	}
 	if err := CheckTarget(enrollURL); err != nil {
 		return nil, err
 	}
-	return enrolledCredentials{baseURL: enrollURL, token: enrollToken}, nil
+	return enrolledCredentials{baseURL: enrollURL, tokenFor: tokenFor}, nil
 }
 
 // enrolledCredentials asks the server for a certificate, keeping private keys on the harness
 // and sending only signing requests.
 type enrolledCredentials struct {
-	baseURL string
-	token   string
+	baseURL  string
+	tokenFor func(index int) string
 }
 
 func (c enrolledCredentials) forAgent(ctx context.Context, plan tenantAgent) (*tls.Config, error) {
 	issued, err := EnrollAgent(ctx, EnrollOptions{
 		BaseURL:         c.baseURL,
-		EnrollmentToken: c.token,
+		EnrollmentToken: c.tokenFor(plan.agentIndex),
 		Hostname:        plan.hostname,
-		// The machine's arrival and its later filing share one per-address allowance.
+		// The machine's enrolment and its arrival share one per-address allowance.
 		PresentedAddress: presentedAddress(plan.agentIndex),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("enroll %s: %w", plan.hostname, err)
 	}
 	return issued.AgentTLSConfig()
-}
-
-// deviceIDFrom reads a machine's identifier from the common name of the certificate it dials
-// with, which is where the server takes it from.
-func deviceIDFrom(config *tls.Config) (string, bool) {
-	if config == nil || len(config.Certificates) == 0 || len(config.Certificates[0].Certificate) == 0 {
-		return "", false
-	}
-	leaf, err := x509.ParseCertificate(config.Certificates[0].Certificate[0])
-	if err != nil || leaf.Subject.CommonName == "" {
-		return "", false
-	}
-	return leaf.Subject.CommonName, true
 }
 
 // enrolOnce wraps a credential source so a machine's identity is minted once, keyed by its name,

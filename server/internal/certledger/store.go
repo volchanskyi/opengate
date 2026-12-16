@@ -81,29 +81,31 @@ func New(db *sql.DB, logger *slog.Logger) *Store {
 
 // Warm loads every recorded certificate into the index.
 func (s *Store) Warm(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT fingerprint, device_id, issuer_hash, not_before, not_after, source, issued_at,
-		        first_seen_at IS NOT NULL
-		   FROM device_certificates`)
-	if err != nil {
-		return fmt.Errorf("warm certificate ledger: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for rows.Next() {
-		var e Entry
-		var fp, issuer []byte
-		if err := rows.Scan(&fp, &e.DeviceID, &issuer, &e.NotBefore, &e.NotAfter, &e.Source,
-			&e.IssuedAt, &e.Seen); err != nil {
-			return fmt.Errorf("scan certificate ledger: %w", err)
+	return dbtx.Within(ctx, s.db, func() error {
+		rows, err := s.db.QueryContext(ctx,
+			`SELECT fingerprint, device_id, issuer_hash, not_before, not_after, source, issued_at,
+			        first_seen_at IS NOT NULL
+			   FROM device_certificates`)
+		if err != nil {
+			return fmt.Errorf("warm certificate ledger: %w", err)
 		}
-		copy(e.Fingerprint[:], fp)
-		copy(e.IssuerHash[:], issuer)
-		s.indexLocked(&e)
-	}
-	return rows.Err()
+		defer func() { _ = rows.Close() }()
+
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for rows.Next() {
+			var e Entry
+			var fp, issuer []byte
+			if err := rows.Scan(&fp, &e.DeviceID, &issuer, &e.NotBefore, &e.NotAfter, &e.Source,
+				&e.IssuedAt, &e.Seen); err != nil {
+				return fmt.Errorf("scan certificate ledger: %w", err)
+			}
+			copy(e.Fingerprint[:], fp)
+			copy(e.IssuerHash[:], issuer)
+			s.indexLocked(&e)
+		}
+		return rows.Err()
+	})
 }
 
 func (s *Store) indexLocked(e *Entry) {
@@ -114,20 +116,22 @@ func (s *Store) indexLocked(e *Entry) {
 // Record inserts a certificate issuerHash's master key issued, before it is sent; an insert that
 // fails leaves the index unchanged, so the certificate must not be sent.
 func (s *Store) Record(ctx context.Context, leaf *x509.Certificate, issuerHash [48]byte, source Source, issuedAt time.Time) (Entry, error) {
-	e, err := entryFor(leaf, issuerHash, source, issuedAt)
-	if err != nil {
-		return Entry{}, err
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO device_certificates
-		   (fingerprint, device_id, issuer_hash, serial, not_before, not_after, source, issued_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		 ON CONFLICT (fingerprint) DO NOTHING`,
-		e.Fingerprint[:], e.DeviceID, e.IssuerHash[:], leaf.SerialNumber.String(),
-		e.NotBefore, e.NotAfter, string(e.Source), e.IssuedAt); err != nil {
-		return Entry{}, fmt.Errorf("record certificate: %w", err)
-	}
-	return s.index(e), nil
+	return dbtx.Held(ctx, s.db, func() (Entry, error) {
+		e, err := entryFor(leaf, issuerHash, source, issuedAt)
+		if err != nil {
+			return Entry{}, err
+		}
+		if _, err := s.db.ExecContext(ctx,
+			`INSERT INTO device_certificates
+			   (fingerprint, device_id, issuer_hash, serial, not_before, not_after, source, issued_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			 ON CONFLICT (fingerprint) DO NOTHING`,
+			e.Fingerprint[:], e.DeviceID, e.IssuerHash[:], leaf.SerialNumber.String(),
+			e.NotBefore, e.NotAfter, string(e.Source), e.IssuedAt); err != nil {
+			return Entry{}, fmt.Errorf("record certificate: %w", err)
+		}
+		return s.index(e), nil
+	})
 }
 
 // claimStatement records an enrolment's certificate only while its device number is free: no
@@ -285,10 +289,12 @@ func (s *Store) persistSeen(fp Fingerprint, at time.Time) {
 }
 
 func (s *Store) writeSeen(ctx context.Context, fp Fingerprint, at time.Time) error {
-	if _, err := s.db.ExecContext(ctx,
-		`UPDATE device_certificates SET first_seen_at = $2
-		  WHERE fingerprint = $1 AND first_seen_at IS NULL`, fp[:], at); err != nil {
-		return fmt.Errorf("record certificate sighting: %w", err)
-	}
-	return nil
+	return dbtx.Within(ctx, s.db, func() error {
+		if _, err := s.db.ExecContext(ctx,
+			`UPDATE device_certificates SET first_seen_at = $2
+			  WHERE fingerprint = $1 AND first_seen_at IS NULL`, fp[:], at); err != nil {
+			return fmt.Errorf("record certificate sighting: %w", err)
+		}
+		return nil
+	})
 }

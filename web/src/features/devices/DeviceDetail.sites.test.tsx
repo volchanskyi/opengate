@@ -67,8 +67,8 @@ describe('DeviceDetail — sites and customers', () => {
     useDeviceStore.setState({ moveDeviceOrganization: moveFn });
     useOrganizationStore.setState({
       organizations: [
-        { id: 'org-1', name: 'Contoso', created_at: '', updated_at: '' },
-        { id: 'org-2', name: 'Fabrikam', created_at: '', updated_at: '' },
+        { id: 'org-1', name: 'Contoso', is_default: true, created_at: '', updated_at: '' },
+        { id: 'org-2', name: 'Fabrikam', is_default: false, created_at: '', updated_at: '' },
       ],
       fetchOrganizations: vi.fn().mockResolvedValue(undefined),
     });
@@ -86,7 +86,7 @@ describe('DeviceDetail — sites and customers', () => {
 
   it('hides the customer move when the tenant has only one customer', () => {
     useOrganizationStore.setState({
-      organizations: [{ id: 'org-1', name: 'Contoso', created_at: '', updated_at: '' }],
+      organizations: [{ id: 'org-1', name: 'Contoso', is_default: true, created_at: '', updated_at: '' }],
       fetchOrganizations: vi.fn().mockResolvedValue(undefined),
     });
     renderDetail();

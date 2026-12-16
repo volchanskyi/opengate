@@ -492,12 +492,20 @@ jobs:
           fi
           echo "::add-mask::$TOKEN"
 
+          # The token names the customer its machines join: the tenant's default one.
+          CUSTOMER="$(curl -sS "$BASE/api/v1/organizations" -H "Authorization: Bearer $TOKEN" \
+            | jq -r '.[] | select(.is_default) | .id')"
+          if [ -z "$CUSTOMER" ]; then
+            echo "::error::could not read the default customer"
+            exit 1
+          fi
           # The token comes from the public endpoint an installer uses, so the certificate
           # authority key stays in the cluster.
           ENROLMENT="$(curl -sS -X POST "$BASE/api/v1/enrollment-tokens" \
             -H 'Content-Type: application/json' \
             -H "Authorization: Bearer $TOKEN" \
-            -d '{"label":"staging browser suite","max_uses":0,"expires_in_hours":1}' \
+            -d "$(jq -cn --arg customer "$CUSTOMER" \
+              '{label: "staging browser suite", max_uses: 0, expires_in_hours: 1, organization_id: $customer}')" \
             | jq -r '.token // empty')"
           if [ -z "$ENROLMENT" ]; then
             echo "::error::could not mint an enrolment token"

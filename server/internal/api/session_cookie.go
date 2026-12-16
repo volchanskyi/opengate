@@ -214,7 +214,7 @@ func (s *Server) authenticateConsole(next http.Handler, w http.ResponseWriter, r
 		IsAdmin: session.IsAdmin}
 	ctx := context.WithValue(r.Context(), claimsKey, claims)
 	ctx = context.WithValue(ctx, consoleSessionKey{}, session)
-	ctx = dbtx.WithTenant(ctx, session.TenantID, session.IsAdmin)
+	ctx = dbtx.WithConsole(dbtx.WithTenant(ctx, session.TenantID, session.IsAdmin))
 	next.ServeHTTP(w, r.WithContext(ctx))
 }
 

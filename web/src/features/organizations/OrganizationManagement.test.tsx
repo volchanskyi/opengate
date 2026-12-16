@@ -12,8 +12,8 @@ vi.mock('../../lib/api', () => ({
   },
 }));
 
-const contoso = { id: 'org-1', name: 'Contoso', created_at: '', updated_at: '' };
-const retired = { id: 'org-2', name: 'Northwind', archived_at: '2026-08-06T00:00:00Z', created_at: '', updated_at: '' };
+const contoso = { id: 'org-1', name: 'Contoso', is_default: true, created_at: '', updated_at: '' };
+const retired = { id: 'org-2', name: 'Northwind', is_default: false, archived_at: '2026-08-06T00:00:00Z', created_at: '', updated_at: '' };
 
 const fetchOrganizations = vi.fn().mockResolvedValue(undefined);
 const createOrganization = vi.fn().mockResolvedValue(true);

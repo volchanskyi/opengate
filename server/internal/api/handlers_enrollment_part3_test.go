@@ -15,7 +15,7 @@ func TestDeleteEnrollmentToken(t *testing.T) {
 		_, adminToken := seedTestUser(t, srv, cfg, "admin@test.com", true)
 
 		// Create a token.
-		body := CreateEnrollmentTokenRequest{}
+		body := CreateEnrollmentTokenRequest{OrganizationId: defaultCustomerOf(t, srv)}
 		w := doRequest(srv, http.MethodPost, "/api/v1/enrollment-tokens", adminToken, body)
 		require.Equal(t, http.StatusCreated, w.Code)
 

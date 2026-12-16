@@ -49,6 +49,13 @@ const (
 			                 '{}'::jsonb)
 			   FROM written w`
 
+	// A machine's first sign-in reads where its enrolment token places it, in its own tenant alone.
+	signInPlaceSQL = `SELECT t.organization_id, t.site_id
+			   FROM enrollment_uses u JOIN enrollment_tokens t ON t.id = u.token_id
+			  WHERE u.tenant_id = current_setting('app.current_tenant')::uuid AND u.device_id = $1
+			  ORDER BY u.enrolled_at DESC
+			  LIMIT 1`
+
 	signInFleetSQL = `SELECT COUNT(*) FROM devices
 			  WHERE tenant_id = current_setting('app.current_tenant')::uuid AND organization_id = $1`
 )
@@ -82,23 +89,29 @@ func (p *PostgresDevices) SignIn(ctx context.Context, d *Device, needsFleetSize 
 
 // signInWithin runs the sign-in's statements in tx, starting under the admin scope.
 func signInWithin(ctx context.Context, tx *sql.Tx, d *Device, capsJSON []byte, fallback uuid.UUID, needsFleetSize func(OrganizationID) bool) (SignIn, error) {
-	tenantID, err := signInTenant(ctx, tx, d.ID, fallback)
+	tenantID, known, err := signInTenant(ctx, tx, d.ID, fallback)
 	if err != nil {
 		return SignIn{}, err
 	}
+	organizationID, siteID := d.OrganizationID, d.SiteID
+	if !known && organizationID == uuid.Nil {
+		if organizationID, siteID, err = tokenPlace(ctx, tx, d.ID, siteID); err != nil {
+			return SignIn{}, err
+		}
+	}
 	got := SignIn{TenantID: tenantID}
 	var (
-		siteID uuid.NullUUID
-		tags   []byte
+		writtenSite uuid.NullUUID
+		tags        []byte
 	)
 	err = tx.QueryRowContext(ctx, signInWriteSQL,
-		d.ID, tenantID, nullableUUID(d.SiteID), d.Hostname, d.OS, d.OsDisplay, d.AgentVersion, capsJSON,
-		string(d.Status), nullableUUID(d.OrganizationID)).
-		Scan(&got.OrganizationID, &siteID, &got.MaintenanceOn, &tags)
+		d.ID, tenantID, nullableUUID(siteID), d.Hostname, d.OS, d.OsDisplay, d.AgentVersion, capsJSON,
+		string(d.Status), nullableUUID(organizationID)).
+		Scan(&got.OrganizationID, &writtenSite, &got.MaintenanceOn, &tags)
 	if err != nil {
 		return SignIn{}, fmt.Errorf("write device: %w", err)
 	}
-	got.SiteID = siteID.UUID
+	got.SiteID = writtenSite.UUID
 	if err := json.Unmarshal(tags, &got.Tags); err != nil {
 		return SignIn{}, fmt.Errorf("decode device tags: %w", err)
 	}
@@ -110,18 +123,36 @@ func signInWithin(ctx context.Context, tx *sql.Tx, d *Device, capsJSON []byte, f
 	return got, nil
 }
 
-// signInTenant leaves tx in the device's own tenant, or in fallback for a device never written.
-func signInTenant(ctx context.Context, tx *sql.Tx, id DeviceID, fallback uuid.UUID) (uuid.UUID, error) {
+// signInTenant leaves tx in the device's own tenant, or in fallback for a device never written,
+// and reports whether the device was written before.
+func signInTenant(ctx context.Context, tx *sql.Tx, id DeviceID, fallback uuid.UUID) (uuid.UUID, bool, error) {
 	var (
 		tenantID         uuid.UUID
 		scoped, notAdmin string
 	)
 	err := tx.QueryRowContext(ctx, signInTenantSQL, id).Scan(&tenantID, &scoped, &notAdmin)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fallback, dbtx.SetLocal(ctx, tx, dbtx.Tenant{TenantID: fallback})
+		return fallback, false, dbtx.SetLocal(ctx, tx, dbtx.Tenant{TenantID: fallback})
 	}
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("read device tenant: %w", err)
+		return uuid.Nil, false, fmt.Errorf("read device tenant: %w", err)
 	}
-	return tenantID, nil
+	return tenantID, true, nil
+}
+
+// tokenPlace is the customer and site the machine's enrolment token names, or no customer and
+// the machine's own site when no use row names the machine.
+func tokenPlace(ctx context.Context, tx *sql.Tx, id DeviceID, own SiteID) (OrganizationID, SiteID, error) {
+	var (
+		organizationID uuid.UUID
+		siteID         uuid.NullUUID
+	)
+	err := tx.QueryRowContext(ctx, signInPlaceSQL, id).Scan(&organizationID, &siteID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, own, nil
+	}
+	if err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("read enrolment token place: %w", err)
+	}
+	return organizationID, siteID.UUID, nil
 }
