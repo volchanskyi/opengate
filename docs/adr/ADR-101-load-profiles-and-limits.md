@@ -276,8 +276,9 @@ allowance every night read invalid on the generator rather than on the server. T
 harness and the technicians a slice each
 ([`perf-shapes.yml`](../../.github/workflows/perf-shapes.yml), the `breakpoint`
 entry), and the harness judges the technicians' slice by its own ceilings, so
-either running short invalidates the night. A visit times the whole device list
-and keeps none of its body. k6 and Gatling both treat a nearly saturated generator
+either running short invalidates the night. A visit times the first page of one
+site's device list, the page a technician's grid opens on, and keeps none of its
+body; the `device_list` limits time that page. k6 and Gatling both treat a nearly saturated generator
 as a failed run and add generator capacity; a larger shared allowance without a
 measurement was not taken. The other legs keep one allowance shared.
 

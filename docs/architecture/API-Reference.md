@@ -12,6 +12,7 @@
   - [Maintenance mode](#maintenance-mode)
   - [Customers and the fleet filter](#customers-and-the-fleet-filter)
   - [Sites](#sites)
+  - [Device list](#device-list)
   - [Fleet summary](#fleet-summary)
   - [Investigations](#investigations)
   - [Rules](#rules)
@@ -97,7 +98,7 @@ const { data, error } = await api.GET('/api/v1/sites');
 | `/api/v1/sites` | GET | JWT | List sites, optionally narrowed by customer |
 | `/api/v1/sites/{id}` | GET | JWT | Get a site |
 | `/api/v1/sites/{id}` | DELETE | JWT (admin) | Delete a site; its devices stay with the customer, unfiled |
-| `/api/v1/devices` | GET | JWT | List devices (optional `organization_id`, `site_id` and `without_site` filters) |
+| `/api/v1/devices` | GET | JWT | One page of devices in hostname order, narrowed by customer, site, search and state ([Device list](#device-list)) |
 | `/api/v1/devices/summary` | GET | JWT | Fixed-size fleet rollup for the dashboard (status tiles + edge-health bands) |
 | `/api/v1/devices/{id}` | GET | JWT | Get a device (includes `capabilities` array) |
 | `/api/v1/devices/{id}` | PATCH | JWT (admin) | Update device (file into a `site_id` in its own customer; the all-zeros UUID unfiles it) |
@@ -310,9 +311,28 @@ customers may each have a "Head Office".
 
 `GET /api/v1/devices?without_site=true` lists the devices filed under no site, and
 narrows together with `organization_id`. Asking for one site and for no site at
-once (`site_id` with `without_site`) answers `400`. Each combination is one fixed
-statement in
-[`postgres_device.go`](../../server/internal/device/postgres_device.go).
+once (`site_id` with `without_site`) answers `400`.
+
+### Device list
+
+`GET /api/v1/devices` answers a `DevicePage`: `items` in hostname order, and
+`next_cursor` while more follow. The list is paged by position, as the
+investigation queue is, so a device that signs in between two reads neither
+repeats nor skips another.
+
+- `q` keeps the devices whose hostname or operating system holds it, ignoring
+  case; `status`, `maintenance` and `health` keep the devices in that state. They
+  narrow together with the customer and site.
+- `health` reads the tenant's shared anomaly reading, the one the device cards'
+  badges read; `unknown` keeps the devices with no reading.
+- A first page carries `total`, the devices every parameter matches, and
+  `scope_total`, the devices of the picked customer and site.
+- `limit` defaults to `DefaultPageSize` and is held at or under `MaxPageSize`
+  ([`list_page.go`](../../server/internal/device/list_page.go)). A `cursor` that
+  names no position answers `400`.
+- Every combination reads one fixed statement, and a first page one count
+  statement, in
+  [`postgres_device_list.go`](../../server/internal/device/postgres_device_list.go).
 
 ### Fleet summary
 

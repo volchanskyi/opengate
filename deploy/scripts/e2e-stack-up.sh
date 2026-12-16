@@ -105,9 +105,9 @@ compose up -d --wait browser
 
 echo "▶ waiting for both machines to come online"
 for attempt in $(seq 1 60); do
-  online="$(curl -sS "$BASE_URL/api/v1/devices" -H "Authorization: Bearer $token" 2>/dev/null \
-    | tr ',' '\n' | grep -c '"status":"online"' || true)"
-  if [ "$online" -ge 2 ]; then
+  online="$(curl -sS "$BASE_URL/api/v1/devices?status=online" -H "Authorization: Bearer $token" \
+    2>/dev/null | jq -r '.items | length' 2>/dev/null || true)"
+  if [ "${online:-0}" -ge 2 ]; then
     echo "✓ two machines are online (took ${attempt}s)"
     exit 0
   fi

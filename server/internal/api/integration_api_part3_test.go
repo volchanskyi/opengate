@@ -46,10 +46,10 @@ func TestDeviceLifecycle(t *testing.T) {
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-		var devices []*device.Device
-		require.NoError(t, json.NewDecoder(resp.Body).Decode(&devices))
-		require.Len(t, devices, 1)
-		assert.Equal(t, webServer01, devices[0].Hostname)
+		var page struct{ Items []*device.Device }
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&page))
+		require.Len(t, page.Items, 1)
+		assert.Equal(t, webServer01, page.Items[0].Hostname)
 	})
 
 	t.Run("get single device", func(t *testing.T) {

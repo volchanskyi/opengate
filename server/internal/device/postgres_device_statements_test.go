@@ -9,14 +9,9 @@ import (
 
 func TestEveryDeviceReadSharesTheProjectionAndTheTenantClause(t *testing.T) {
 	statements := map[string]string{
-		"get":                                 getDeviceQuery,
-		"get by AMT UUID":                     getDeviceByAMTUUIDQuery,
-		"list":                                listDevicesQuery,
-		"list by site":                        listDevicesBySiteQuery,
-		"list by organization":                listDevicesByOrganizationQuery,
-		"list by site and organization":       listDevicesBySiteAndOrganizationQuery,
-		"list without a site":                 listDevicesWithoutSiteQuery,
-		"list without a site by organization": listDevicesWithoutSiteByOrganizationQuery,
+		"get":             getDeviceQuery,
+		"get by AMT UUID": getDeviceByAMTUUIDQuery,
+		"list a page":     listDevicesPageQuery,
 	}
 	for name, statement := range statements {
 		t.Run(name, func(t *testing.T) {
@@ -25,4 +20,8 @@ func TestEveryDeviceReadSharesTheProjectionAndTheTenantClause(t *testing.T) {
 			assert.Contains(t, statement, "WHERE d.tenant_id = current_setting('app.current_tenant')::uuid")
 		})
 	}
+}
+
+func TestTheListCountReadsTheCallersTenantAlone(t *testing.T) {
+	assert.Contains(t, countDevicesQuery, "WHERE d.tenant_id = current_setting('app.current_tenant')::uuid")
 }

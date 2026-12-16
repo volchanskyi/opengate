@@ -50,14 +50,6 @@ var ErrOrganizationNotFound = errors.New("organization not found in this tenant"
 // ErrSiteFilterContradicts is returned for a list asking for one site and for no site at once.
 var ErrSiteFilterContradicts = errors.New("a device list cannot ask for a site and for no site")
 
-// Filter narrows a device list. A zero field matches everything, and set fields narrow together.
-type Filter struct {
-	SiteID         SiteID
-	OrganizationID OrganizationID
-	// WithoutSite narrows to devices filed under no site.
-	WithoutSite bool
-}
-
 // Device is a managed agent installation.
 type Device struct {
 	ID DeviceID `json:"id"`
@@ -185,8 +177,8 @@ type Repository interface {
 	TenantForDevice(ctx context.Context, id DeviceID) (uuid.UUID, error)
 	// CustomerOfEach lists every machine of the caller's tenant with the customer it belongs to.
 	CustomerOfEach(ctx context.Context) (map[DeviceID]OrganizationID, error)
-	// List returns the caller's tenant devices matching filter; an empty filter matches all.
-	List(ctx context.Context, filter Filter) ([]*Device, error)
+	// List returns one page of the caller's tenant devices matching filter, in hostname order.
+	List(ctx context.Context, filter Filter) (Page, error)
 	Delete(ctx context.Context, id DeviceID) error
 	// UpdateSite files a device into a site, or unfiles it when siteID is zero.
 	// A site of another customer returns ErrSiteNotInOrganization.

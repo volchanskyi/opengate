@@ -41,8 +41,8 @@ func (i *InstrumentedDevices) Get(ctx context.Context, id DeviceID) (*Device, er
 	return observe.Call(i.observer, "device.Device.Get", func() (*Device, error) { return i.inner.Get(ctx, id) })
 }
 
-func (i *InstrumentedDevices) List(ctx context.Context, filter Filter) ([]*Device, error) {
-	return observe.Call(i.observer, "device.Device.List", func() ([]*Device, error) { return i.inner.List(ctx, filter) })
+func (i *InstrumentedDevices) List(ctx context.Context, filter Filter) (Page, error) {
+	return observe.Call(i.observer, "device.Device.List", func() (Page, error) { return i.inner.List(ctx, filter) })
 }
 
 func (i *InstrumentedDevices) GetByAMTUUID(ctx context.Context, amtUUID uuid.UUID) (*Device, error) {

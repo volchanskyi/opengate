@@ -18,7 +18,7 @@ export function SiteSidebar() {
   const createSite = useDeviceStore((s) => s.createSite);
   const deleteSite = useDeviceStore((s) => s.deleteSite);
   const updateDeviceSite = useDeviceStore((s) => s.updateDeviceSite);
-  const fetchDevices = useDeviceStore((s) => s.fetchDevices);
+  const refreshDevices = useDeviceStore((s) => s.refreshDevices);
   const addToast = useToastStore((s) => s.addToast);
   // The server refuses site creation, deletion and device moves for a non-admin,
   // so a non-admin gets a read-only sidebar.
@@ -60,8 +60,8 @@ export function SiteSidebar() {
       return;
     }
     addToast(`Moved ${label} to ${targetName}`, 'success');
-    // Re-pulls under the active filter so a device dragged out of the visible site leaves the grid.
-    await fetchDevices(selectedSiteId ?? undefined);
+    // Re-reads the loaded pages so a device dragged out of the visible site leaves the grid.
+    await refreshDevices();
   };
 
   /** Drop-zone wiring shared by every site row and the Not Assigned row. */

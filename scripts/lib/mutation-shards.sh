@@ -387,7 +387,7 @@ mutation_go_shard_units() {
       echo "file:internal/api/metrics_grid.go"
       ;;
     go-api-converters)
-      echo "file:internal/api/converters.go file:internal/api/converters_incidents.go file:internal/api/converters_rules.go"
+      echo "file:internal/api/converters.go file:internal/api/converters_incidents.go file:internal/api/converters_rules.go file:internal/api/converters_device_page.go"
       ;;
     go-api-identity)
       echo "file:internal/api/handlers_auth.go"

@@ -16,6 +16,9 @@ interface UpdateState {
   isLoading: boolean;
   error: string | null;
   fetchManifests: () => Promise<void>;
+  /** Pushes manifest's build to every connected machine of the tenant not on it, returning how
+   * many it reached, or null when the push is refused. */
+  pushToFleet: (manifest: AgentManifest) => Promise<number | null>;
   fetchEnrollmentTokens: () => Promise<void>;
   fetchTokenSites: () => Promise<void>;
   createEnrollmentToken: (body: components['schemas']['CreateEnrollmentTokenRequest']) => Promise<void>;
@@ -33,6 +36,15 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
   fetchManifests: async () => {
     const res = await apiAction(set, () => api.GET('/api/v1/updates/manifests'));
     if (res.ok) set({ manifests: res.data });
+  },
+
+  pushToFleet: async (manifest) => {
+    const res = await apiAction(set, () =>
+      api.POST('/api/v1/updates/push', {
+        body: { version: manifest.version, os: manifest.os, arch: manifest.arch },
+      }), false,
+    );
+    return res.ok ? res.data.pushed_count : null;
   },
 
   fetchEnrollmentTokens: async () => {

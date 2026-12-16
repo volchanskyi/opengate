@@ -26,12 +26,14 @@ func TestListNarrowsByOrganizationAndFallsBackToTheTenant(t *testing.T) {
 	require.NoError(t, devices.UpdateOrganization(ctx, inContoso.ID, contoso))
 	require.NoError(t, devices.UpdateOrganization(ctx, inFabrikam.ID, fabrikam))
 
-	narrowed, err := devices.List(ctx, device.Filter{OrganizationID: contoso})
+	narrowedPage, err := devices.List(ctx, device.Filter{OrganizationID: contoso})
+	narrowed := narrowedPage.Devices
 	require.NoError(t, err)
 	require.Len(t, narrowed, 1)
 	assert.Equal(t, inContoso.ID, narrowed[0].ID)
 
-	whole, err := devices.List(ctx, device.Filter{})
+	wholePage, err := devices.List(ctx, device.Filter{})
+	whole := wholePage.Devices
 	require.NoError(t, err)
 	assert.Len(t, whole, 2, "no customer selected returns the whole tenant")
 
@@ -40,7 +42,8 @@ func TestListNarrowsByOrganizationAndFallsBackToTheTenant(t *testing.T) {
 	require.NoError(t, testutil.NewTestSites(t, store).Create(ctx, fabrikamSite))
 	require.NoError(t, devices.UpdateSite(ctx, inFabrikam.ID, fabrikamSite.ID))
 
-	both, err := devices.List(ctx, device.Filter{SiteID: fabrikamSite.ID, OrganizationID: fabrikam})
+	bothPage, err := devices.List(ctx, device.Filter{SiteID: fabrikamSite.ID, OrganizationID: fabrikam})
+	both := bothPage.Devices
 	require.NoError(t, err)
 	require.Len(t, both, 1)
 	assert.Equal(t, inFabrikam.ID, both[0].ID)
@@ -61,12 +64,14 @@ func TestListWithoutASiteReturnsOnlyUnfiledMachines(t *testing.T) {
 	require.NoError(t, devices.UpdateOrganization(ctx, unfiled.ID, contoso))
 	require.NoError(t, devices.UpdateOrganization(ctx, elsewhere.ID, fabrikam))
 
-	everywhere, err := devices.List(ctx, device.Filter{WithoutSite: true})
+	everywherePage, err := devices.List(ctx, device.Filter{WithoutSite: true})
+	everywhere := everywherePage.Devices
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []uuid.UUID{unfiled.ID, elsewhere.ID}, idsOf(everywhere),
 		"a move to another customer unfiles a machine; %s stays filed", filed.Hostname)
 
-	inContoso, err := devices.List(ctx, device.Filter{WithoutSite: true, OrganizationID: contoso})
+	inContosoPage, err := devices.List(ctx, device.Filter{WithoutSite: true, OrganizationID: contoso})
+	inContoso := inContosoPage.Devices
 	require.NoError(t, err)
 	assert.Equal(t, []uuid.UUID{unfiled.ID}, idsOf(inContoso))
 

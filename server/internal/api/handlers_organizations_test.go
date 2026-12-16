@@ -231,10 +231,10 @@ func listDeviceIDs(t *testing.T, env organizationEnv, query string) []uuid.UUID 
 	t.Helper()
 	w := doRequest(env.srv, http.MethodGet, "/api/v1/devices"+query, env.memberToken, nil)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	var listed []Device
+	var listed DevicePage
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listed))
-	out := make([]uuid.UUID, 0, len(listed))
-	for _, d := range listed {
+	out := make([]uuid.UUID, 0, len(listed.Items))
+	for _, d := range listed.Items {
 		out = append(out, d.Id)
 	}
 	return out

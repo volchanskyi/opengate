@@ -29,6 +29,12 @@ describe('device store', () => {
     useToastStore.setState({ addToast });
     useDeviceStore.setState({
       devices: [],
+      deviceQuery: {},
+      nextCursor: null,
+      pagesLoaded: 0,
+      deviceTotal: null,
+      deviceScopeTotal: null,
+      isLoadingMore: false,
       sites: [],
       selectedSiteId: null,
       selectedDevice: null,
@@ -155,31 +161,107 @@ describe('device store', () => {
     expect(useDeviceStore.getState().sites[0]?.name).toBe('Site 1');
   });
 
-  it('fetchDevices with siteId', async () => {
+  it('fetchDevices reads the first page with the site and the grid query', async () => {
+    useDeviceStore.setState({ deviceQuery: { q: 'web', filter: { status: 'online', health: 'watch' } } });
     mockGet.mockResolvedValueOnce({
-      data: [{ id: 'd1', hostname: 'host1', status: 'online' }],
+      data: { items: [{ id: 'd1', hostname: 'host1', status: 'online' }], next_cursor: 'c1', total: 7, scope_total: 9 },
       error: undefined,
     });
 
     await useDeviceStore.getState().fetchDevices('g1');
 
-    expect(useDeviceStore.getState().devices).toHaveLength(1);
+    const state = useDeviceStore.getState();
+    expect(state.devices).toHaveLength(1);
+    expect(state.nextCursor).toBe('c1');
+    expect(state.deviceTotal).toBe(7);
+    expect(state.deviceScopeTotal).toBe(9);
     expect(mockGet).toHaveBeenCalledWith('/api/v1/devices', {
-      params: { query: { site_id: 'g1' } },
+      params: { query: { site_id: 'g1', q: 'web', status: 'online', health: 'watch' } },
     });
   });
 
-  it('selectSite triggers fetchDevices', async () => {
-    mockGet.mockResolvedValueOnce({
-      data: [{ id: 'd1', hostname: 'host1' }],
-      error: undefined,
-    });
+  it('selectSite reads the first page of the picked site', async () => {
+    mockGet.mockResolvedValueOnce({ data: { items: [{ id: 'd1', hostname: 'host1' }] }, error: undefined });
 
     useDeviceStore.getState().selectSite('g1');
 
     expect(useDeviceStore.getState().selectedSiteId).toBe('g1');
     expect(mockGet).toHaveBeenCalledWith('/api/v1/devices', {
       params: { query: { site_id: 'g1' } },
+    });
+  });
+
+  describe('device list pages', () => {
+    const page = (ids: string[], next?: string) => ({
+      data: { items: ids.map((id) => ({ id, hostname: id, status: 'online' })), next_cursor: next },
+      error: undefined,
+    });
+
+    it('fetchMoreDevices appends the next page and stops at the last', async () => {
+      useDeviceStore.setState({
+        selectedSiteId: 'g1', deviceQuery: { q: 'web' }, nextCursor: 'c1', pagesLoaded: 1,
+        devices: [{ id: 'd1' } as never],
+      });
+      mockGet.mockResolvedValueOnce(page(['d2']));
+
+      await useDeviceStore.getState().fetchMoreDevices();
+      await useDeviceStore.getState().fetchMoreDevices();
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(mockGet).toHaveBeenCalledWith('/api/v1/devices', {
+        params: { query: { site_id: 'g1', q: 'web', cursor: 'c1' } },
+      });
+      expect(useDeviceStore.getState().devices.map((d) => d.id)).toEqual(['d1', 'd2']);
+      expect(useDeviceStore.getState().nextCursor).toBeNull();
+      expect(useDeviceStore.getState().pagesLoaded).toBe(2);
+    });
+
+    it('refreshDevices reads again the pages loaded so far, from the first, without a skeleton', async () => {
+      useDeviceStore.setState({ pagesLoaded: 2, nextCursor: 'old', devices: [{ id: 'stale' } as never] });
+      mockGet.mockResolvedValueOnce(page(['d1'], 'c1')).mockResolvedValueOnce(page(['d2'], 'c2'));
+
+      const { peak } = await captureIsLoading(() => useDeviceStore.getState().refreshDevices());
+
+      expect(peak).toBe(false);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      expect(mockGet).toHaveBeenLastCalledWith('/api/v1/devices', { params: { query: { cursor: 'c1' } } });
+      expect(useDeviceStore.getState().devices.map((d) => d.id)).toEqual(['d1', 'd2']);
+      expect(useDeviceStore.getState().nextCursor).toBe('c2');
+    });
+
+    it('a grid nobody scrolled refreshes one page', async () => {
+      useDeviceStore.setState({ pagesLoaded: 1 });
+      mockGet.mockResolvedValueOnce(page(['d1'], 'c1'));
+
+      await useDeviceStore.getState().refreshDevices();
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(useDeviceStore.getState().nextCursor).toBe('c1');
+    });
+
+    it('setDeviceQuery starts again from the first page', async () => {
+      useDeviceStore.setState({ pagesLoaded: 3, nextCursor: 'c3', devices: [{ id: 'old' } as never] });
+      mockGet.mockResolvedValueOnce(page(['d9']));
+
+      await useDeviceStore.getState().setDeviceQuery({ q: 'kiosk' });
+
+      expect(mockGet).toHaveBeenCalledWith('/api/v1/devices', { params: { query: { q: 'kiosk' } } });
+      expect(useDeviceStore.getState().devices.map((d) => d.id)).toEqual(['d9']);
+      expect(useDeviceStore.getState().pagesLoaded).toBe(1);
+    });
+
+    it('an answer to an older request never replaces a newer one', async () => {
+      let answerOld: (value: unknown) => void = () => undefined;
+      mockGet
+        .mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }))
+        .mockResolvedValueOnce(page(['new']));
+
+      const older = useDeviceStore.getState().setDeviceQuery({ q: 'a' });
+      await useDeviceStore.getState().setDeviceQuery({ q: 'ab' });
+      answerOld(page(['old']));
+      await older;
+
+      expect(useDeviceStore.getState().devices.map((d) => d.id)).toEqual(['new']);
     });
   });
 
@@ -914,14 +996,14 @@ describe('device store narrows by the selected customer', () => {
   });
 
   it('sends no customer when the whole tenant is selected', async () => {
-    mockGet.mockResolvedValue({ data: [], response: { ok: true } });
+    mockGet.mockResolvedValue({ data: { items: [] }, response: { ok: true } });
     await useDeviceStore.getState().fetchDevices();
     expect(mockGet).toHaveBeenCalledWith('/api/v1/devices', { params: { query: {} } });
   });
 
   it('sends the selected customer on the device list', async () => {
     useOrganizationStore.setState({ selectedOrganizationId: 'org-2' });
-    mockGet.mockResolvedValue({ data: [], response: { ok: true } });
+    mockGet.mockResolvedValue({ data: { items: [] }, response: { ok: true } });
 
     await useDeviceStore.getState().fetchDevices();
 
@@ -932,7 +1014,7 @@ describe('device store narrows by the selected customer', () => {
 
   it('narrows by customer and site together', async () => {
     useOrganizationStore.setState({ selectedOrganizationId: 'org-2' });
-    mockGet.mockResolvedValue({ data: [], response: { ok: true } });
+    mockGet.mockResolvedValue({ data: { items: [] }, response: { ok: true } });
 
     await useDeviceStore.getState().fetchDevices('site-7');
 
@@ -943,7 +1025,7 @@ describe('device store narrows by the selected customer', () => {
 
   it('asks for the devices filed under no site when Not Assigned is picked', async () => {
     useOrganizationStore.setState({ selectedOrganizationId: 'org-2' });
-    mockGet.mockResolvedValue({ data: [], response: { ok: true } });
+    mockGet.mockResolvedValue({ data: { items: [] }, response: { ok: true } });
 
     await useDeviceStore.getState().fetchDevices(NOT_ASSIGNED_SITE_ID);
 

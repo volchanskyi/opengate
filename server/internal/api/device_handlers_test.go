@@ -43,19 +43,19 @@ func TestDeviceHandlers(t *testing.T) {
 		w := doRequest(srv, http.MethodGet, testPathDevices+"?site_id="+site.ID.String(), token, nil)
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var devices []*device.Device
-		json.NewDecoder(w.Body).Decode(&devices)
-		assert.Len(t, devices, 1)
-		assert.Equal(t, dev.ID, devices[0].ID)
+		var page struct{ Items []*device.Device }
+		require.NoError(t, json.NewDecoder(w.Body).Decode(&page))
+		require.Len(t, page.Items, 1)
+		assert.Equal(t, dev.ID, page.Items[0].ID)
 	})
 
 	t.Run("list all devices without site_id", func(t *testing.T) {
 		w := doRequest(srv, http.MethodGet, testPathDevices, token, nil)
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var devices []*device.Device
-		json.NewDecoder(w.Body).Decode(&devices)
-		assert.GreaterOrEqual(t, len(devices), 1)
+		var page struct{ Items []*device.Device }
+		require.NoError(t, json.NewDecoder(w.Body).Decode(&page))
+		assert.GreaterOrEqual(t, len(page.Items), 1)
 	})
 
 	t.Run("get device", func(t *testing.T) {

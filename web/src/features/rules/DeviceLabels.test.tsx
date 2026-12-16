@@ -46,12 +46,14 @@ function device(id: string, hostname: string, status: 'online' | 'offline') {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.GET).mockResolvedValue({
-    data: [
-      device('fs02', 'file-server-02', 'online'),
-      device('fs01', 'file-server-01', 'online'),
-      device('fs04', 'Reception-PC', 'offline'),
-      device('fs03', 'backup-01', 'online'),
-    ],
+    data: {
+      items: [
+        device('fs02', 'file-server-02', 'online'),
+        device('fs01', 'file-server-01', 'online'),
+        device('fs04', 'Reception-PC', 'offline'),
+        device('fs03', 'backup-01', 'online'),
+      ],
+    },
     response: { ok: true, status: 200 },
   } as never);
   useOrganizationStore.setState({ selectedOrganizationId: 'org-1', customerWanted: 0 });

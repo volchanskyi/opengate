@@ -80,11 +80,7 @@ type deviceSummary struct {
 
 func (a *Technician) devices() []deviceSummary {
 	a.t.Helper()
-	var listed []deviceSummary
-	reply := a.Get(a.InCustomer("/api/v1/devices"))
-	require.Equalf(a.t, http.StatusOK, reply.Status, "reading the device list failed: %s", reply.Text())
-	reply.Into(&listed)
-	return listed
+	return a.page(a.InCustomer("/api/v1/devices")).Items
 }
 
 func TestAMachineEnrolsWithATokenAndAppearsOnline(t *testing.T) {
@@ -155,10 +151,7 @@ func TestAMachineEnrolledWithASiteTokenAppearsInThatSite(t *testing.T) {
 	machine := product.Machine(token.Token, "contoso-head-office-pc")
 	machine.AwaitOnline()
 
-	var inSite []deviceSummary
-	reply := admin.Get(admin.InCustomer("/api/v1/devices?site_id=" + headOffice.String()))
-	require.Equalf(t, http.StatusOK, reply.Status, "listing the site's machines failed: %s", reply.Text())
-	reply.Into(&inSite)
+	inSite := admin.page(admin.InCustomer("/api/v1/devices?site_id=" + headOffice.String())).Items
 	require.Len(t, inSite, 1, "the machine is filed under the site its token names")
 	assert.Equal(t, machine.DeviceID, inSite[0].ID)
 }

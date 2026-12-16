@@ -176,11 +176,11 @@ api_get() {
   probe_curl -H "Authorization: Bearer ${API_TOKEN:-}" "$SERVER_URL$1"
 }
 
-# The machine's own row, as a technician's device list shows it.
+# The machine's own row, as a technician's device page reads it.
 device_row() {
   local body
-  body="$(api_get "/api/v1/devices")" || return 1
-  jq -e --arg id "$DEVICE_ID" '.[] | select(.id == $id)' <<<"$body"
+  body="$(api_get "/api/v1/devices/$DEVICE_ID")" || return 1
+  jq -e --arg id "$DEVICE_ID" 'select(.id == $id)' <<<"$body"
 }
 
 # The status reported when the drill could not take a reading; it is never a machine state.
@@ -280,14 +280,13 @@ reconnect_from_machine_log() {
   printf '%s %s\n' "$waited" "$spent"
 }
 
-# How many of this run's simulated machines the server has online, read from the device list.
+# How many of this run's simulated machines the server has online, the device list's count of them.
 # The shaper's machines field is an idle-mapping expiry that lags the herd.
 fleet_online() {
-  local body
-  body="$(api_get "/api/v1/devices")" || return 1
-  jq -r --arg p "${FLEET_PREFIX}-" \
-    '[ .[] | select((.hostname // "") | startswith($p)) | select(.status == "online") ] | length' \
-    <<<"$body" 2>/dev/null
+  local body prefix
+  prefix="$(jq -rn --arg p "${FLEET_PREFIX}-" '$p | @uri')"
+  body="$(api_get "/api/v1/devices?q=$prefix&status=online&limit=1")" || return 1
+  jq -r '.total // empty' <<<"$body" 2>/dev/null
 }
 
 # The first scenario's outage length, shifted by the run's seed; a collapsed clock stays collapsed.

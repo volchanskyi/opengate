@@ -210,9 +210,9 @@ func TestPostgresConcurrentUpsertDevices(t *testing.T) {
 	}
 	require.Empty(t, errs, "concurrent UpsertDevice produced errors")
 
-	devices, err := testutil.NewTestDevices(t, store).List(ctx, device.Filter{SiteID: site.ID})
+	page, err := testutil.NewTestDevices(t, store).List(ctx, device.Filter{SiteID: site.ID})
 	require.NoError(t, err)
-	assert.Len(t, devices, N, "all concurrent inserts must be visible after wg.Wait")
+	assert.Len(t, page.Devices, N, "all concurrent inserts must be visible after wg.Wait")
 }
 
 func TestPostgresPreparedStatementCacheReuse(t *testing.T) {
@@ -238,9 +238,10 @@ func TestPostgresPreparedStatementCacheReuse(t *testing.T) {
 		}
 	}
 
-	devices, err := testutil.NewTestDevices(t, store).List(ctx, device.Filter{})
+	page, err := testutil.NewTestDevices(t, store).List(ctx, device.Filter{})
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, len(devices), N)
+	require.True(t, page.Counted)
+	assert.GreaterOrEqual(t, page.Total, N)
 }
 
 func TestPostgresMalformedUUIDInsertRollbackable(t *testing.T) {

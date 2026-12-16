@@ -153,6 +153,7 @@ func forwardMigrationSteps() []rehearsalStep {
 		{note: "025 made each enrolment a row of its own",
 			before: seedSpentToken,
 			verify: assertEnrolmentUsesCarried},
+		{note: "026 ordered a tenant's machines by hostname", verify: assertDevicesByHostname},
 	}
 }
 
@@ -182,6 +183,7 @@ func assertHeadSchema(t *testing.T, ctx context.Context, db *sql.DB) {
 	assertOneDefaultPerTenant(t, ctx, db)
 	assertRolloutClockDropped(t, ctx, db)
 	assertEnrolmentUsesTable(t, ctx, db)
+	assertDevicesByHostname(t, ctx, db)
 }
 
 // rollBackAndVerify walks the migrations down one step at a time, newest migration first.
@@ -191,6 +193,7 @@ func rollBackAndVerify(t *testing.T, ctx context.Context, dbURL string, db *sql.
 		note   string
 		verify func(*testing.T, context.Context, *sql.DB)
 	}{
+		{"026 dropped the hostname order", assertDevicesByHostnameDownReversal},
 		{"025 put each token's use count back from its rows", assertEnrolmentUsesDownReversal},
 		{"024 restored the rollout's stage clock", assertRolloutClockRestored},
 		{"023 removed the default-customer mark", assertDefaultCustomerDownReversal},

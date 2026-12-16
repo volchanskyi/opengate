@@ -106,10 +106,12 @@ async function stubPickLists(page: AuthedPage) {
       if (url.pathname === "/api/v1/rules") {
         return ok(route, { fleet_size: 3, rules: [{ id: "cpu.sustained" }, { id: "disk-critical" }] });
       }
-      return ok(route, [
-        { id: DEVICE_ID, hostname: "reception-pc", status: "online", organization_id: ORG_ID, os: "linux",
-          agent_version: "", capabilities: [], last_seen: "", created_at: "", updated_at: "" },
-      ]);
+      return ok(route, {
+        items: [
+          { id: DEVICE_ID, hostname: "reception-pc", status: "online", organization_id: ORG_ID, os: "linux",
+            agent_version: "", capabilities: [], last_seen: "", created_at: "", updated_at: "" },
+        ],
+      });
     },
   );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { applyDeviceFilter, parseDeviceFilter, describeDeviceFilter } from './device-filter';
+import { parseDeviceFilter, describeDeviceFilter } from './device-filter';
 import { useDeviceStore } from './state/device-store';
 import { useUpdateStore } from './state/update-store';
 import { useInventoryStore } from './state/inventory-store';
@@ -15,6 +15,9 @@ import { useVisibleInterval } from '../../lib/use-visible-interval';
 import { useOrganizationStore } from '../organizations';
 
 const DEVICE_LIST_POLL_MS = 15_000;
+
+// Rows from the end of what the grid holds at which it reads the next page.
+const NEXT_PAGE_ROWS = 2;
 
 // Estimated height in pixels of one card row with its grid gap; cards have a stable size.
 const DEVICE_ROW_HEIGHT = 132;
@@ -54,14 +57,19 @@ function emptyGrid(searching: boolean, filterLabel: string | null, siteId: strin
 
 export function DeviceList() {
   const devices = useDeviceStore((s) => s.devices);
+  const nextCursor = useDeviceStore((s) => s.nextCursor);
+  const deviceTotal = useDeviceStore((s) => s.deviceTotal);
+  const deviceScopeTotal = useDeviceStore((s) => s.deviceScopeTotal);
+  const setDeviceQuery = useDeviceStore((s) => s.setDeviceQuery);
+  const refreshDevices = useDeviceStore((s) => s.refreshDevices);
+  const fetchMoreDevices = useDeviceStore((s) => s.fetchMoreDevices);
   const selectedSiteId = useDeviceStore((s) => s.selectedSiteId);
   const selectSite = useDeviceStore((s) => s.selectSite);
   const isLoading = useDeviceStore((s) => s.isLoading);
   const fetchSites = useDeviceStore((s) => s.fetchSites);
-  const fetchDevices = useDeviceStore((s) => s.fetchDevices);
   const selectedOrganizationId = useOrganizationStore((s) => s.selectedOrganizationId);
-  const upgradeAgent = useDeviceStore((s) => s.upgradeAgent);
   const manifests = useUpdateStore((s) => s.manifests);
+  const pushToFleet = useUpdateStore((s) => s.pushToFleet);
   const fetchManifests = useUpdateStore((s) => s.fetchManifests);
   const addToast = useToastStore((s) => s.addToast);
   // The list owns the typed text so Show All Devices can clear it; the query follows a pause.
@@ -81,15 +89,18 @@ export function DeviceList() {
     });
   }, [setSearchParams]);
 
-  // The site is read at the moment of the read, after a customer switch has cleared it.
   useEffect(() => {
     fireAndForget(fetchSites());
-    fireAndForget(fetchDevices(useDeviceStore.getState().selectedSiteId ?? undefined));
     fireAndForget(fetchManifests());
-  }, [fetchSites, fetchDevices, fetchManifests, selectedOrganizationId]);
+  }, [fetchSites, fetchManifests, selectedOrganizationId]);
+
+  // The server narrows the list, so a customer, search or filter change reads its first page again.
+  useEffect(() => {
+    fireAndForget(setDeviceQuery({ q: searchQuery, filter: deviceFilter }));
+  }, [setDeviceQuery, searchQuery, deviceFilter, selectedOrganizationId]);
 
   useVisibleInterval(() => {
-    fireAndForget(fetchDevices(selectedSiteId ?? undefined));
+    fireAndForget(refreshDevices());
   }, DEVICE_LIST_POLL_MS);
 
   const scrollParentRef = useRef<HTMLDivElement>(null);
@@ -106,54 +117,25 @@ export function DeviceList() {
     setSearchQuery('');
   };
 
-  const filteredDevices = useMemo(() => {
-    const narrowed = applyDeviceFilter(devices, deviceFilter);
-    if (!searchQuery) return narrowed;
-    const q = searchQuery.toLowerCase();
-    return narrowed.filter(
-      (d) =>
-        d.hostname.toLowerCase().includes(q) ||
-        d.os.toLowerCase().includes(q),
-    );
-  }, [devices, searchQuery, deviceFilter]);
-
-  const outdatedDevices = useMemo(() => {
-    return devices.filter((d) => {
-      const latest = manifests
-        .filter((m) => m.os === d.os)
-        .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
-      return (
-        latest &&
-        d.agent_version &&
-        d.agent_version.localeCompare(latest.version, undefined, { numeric: true }) < 0 &&
-        d.status === 'online'
-      );
-    });
-  }, [devices, manifests]);
-
   const handleUpgradeAll = useCallback(async () => {
-    if (outdatedDevices.length === 0) return;
     setIsUpgradingAll(true);
-    let succeeded = 0;
-    let failed = 0;
-    for (const d of outdatedDevices) {
-      const latest = manifests
-        .filter((m) => m.os === d.os)
-        .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
-      if (!latest) continue;
-      const ok = await upgradeAgent(d.id, latest.version, latest.os, latest.arch);
-      if (ok) succeeded++;
-      else failed++;
+    let reached = 0;
+    const refused: string[] = [];
+    for (const manifest of manifests) {
+      const pushed = await pushToFleet(manifest);
+      if (pushed === null) refused.push(`${manifest.os}/${manifest.arch}`);
+      else reached += pushed;
     }
-    if (failed === 0) {
-      addToast(`Upgrade pushed to ${succeeded} device${succeeded !== 1 ? 's' : ''}`, 'success');
+    const pushedTo = `Upgrade pushed to ${String(reached)} device${reached === 1 ? '' : 's'}`;
+    if (refused.length === 0) {
+      addToast(pushedTo, 'success');
     } else {
-      addToast(`Upgraded ${succeeded}, failed ${failed}`, 'error');
+      addToast(`${pushedTo}; ${refused.join(', ')} ${refused.length === 1 ? 'was' : 'were'} refused`, 'error');
     }
     setIsUpgradingAll(false);
-  }, [outdatedDevices, manifests, upgradeAgent, addToast]);
+  }, [manifests, pushToFleet, addToast]);
 
-  const rowCount = Math.ceil(filteredDevices.length / columns);
+  const rowCount = Math.ceil(devices.length / columns);
   const rowVirtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollParentRef.current,
@@ -168,15 +150,23 @@ export function DeviceList() {
     const ids: string[] = [];
     for (const vr of virtualRows) {
       const start = vr.index * columns;
-      for (const d of filteredDevices.slice(start, start + columns)) ids.push(d.id);
+      for (const d of devices.slice(start, start + columns)) ids.push(d.id);
     }
     return ids.join(',');
-  }, [virtualRows, columns, filteredDevices]);
+  }, [virtualRows, columns, devices]);
   useEffect(() => {
     for (const id of visibleIds ? visibleIds.split(',') : []) {
       fireAndForget(fetchInventory(id));
     }
   }, [visibleIds, fetchInventory]);
+
+  // Reaching the last rows the grid holds reads the next page.
+  const lastShownRow = virtualRows.at(-1)?.index ?? -1;
+  useEffect(() => {
+    if (nextCursor && rowCount > 0 && lastShownRow >= rowCount - NEXT_PAGE_ROWS) {
+      fireAndForget(fetchMoreDevices());
+    }
+  }, [nextCursor, rowCount, lastShownRow, fetchMoreDevices]);
 
   return (
     <div className="flex h-[calc(100vh-57px)]">
@@ -188,8 +178,8 @@ export function DeviceList() {
               query={searchText}
               onQueryChange={setSearchText}
               onSearch={handleSearch}
-              totalCount={devices.length}
-              filteredCount={filteredDevices.length}
+              totalCount={deviceScopeTotal ?? devices.length}
+              filteredCount={deviceTotal ?? devices.length}
             />
             {filterLabel && (
               <button
@@ -204,16 +194,14 @@ export function DeviceList() {
             )}
           </div>
           <div className="flex gap-2">
-            {outdatedDevices.length > 0 && (
+            {manifests.length > 0 && (
               <button
                 type="button"
                 onClick={() => { fireAndForget(handleUpgradeAll()); }}
                 disabled={isUpgradingAll}
                 className="px-3 py-2 bg-green-600 hover:bg-green-700 rounded text-sm whitespace-nowrap disabled:opacity-50"
               >
-                {isUpgradingAll
-                  ? 'Upgrading...'
-                  : `Upgrade All Agents (${outdatedDevices.length})`}
+                {isUpgradingAll ? 'Upgrading...' : 'Upgrade All Agents'}
               </button>
             )}
             <button
@@ -243,18 +231,18 @@ export function DeviceList() {
             </div>
           )}
 
-          {!isLoading && filteredDevices.length === 0 && (
+          {!isLoading && devices.length === 0 && (
             <div className="text-center py-12">
               <h3 className="text-lg font-semibold mb-2">{emptyTitle}</h3>
               <p className="text-gray-500 mb-4">{emptyHint}</p>
             </div>
           )}
 
-          {!isLoading && filteredDevices.length > 0 && (
+          {!isLoading && devices.length > 0 && (
             <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative', width: '100%' }}>
               {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                 const start = virtualRow.index * columns;
-                const rowDevices = filteredDevices.slice(start, start + columns);
+                const rowDevices = devices.slice(start, start + columns);
                 return (
                   <div
                     key={virtualRow.key}

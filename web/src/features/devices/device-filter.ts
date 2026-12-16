@@ -1,9 +1,6 @@
-import type { components } from '../../types/api';
-import { healthBand, HEALTH_META, type HealthBand } from './health';
+import { HEALTH_META, type HealthBand } from './health';
 
-type Device = components['schemas']['Device'];
-
-/** A device-list narrowing; an absent field imposes no constraint and set fields AND together. */
+/** A device-list narrowing the server applies; an absent field narrows nothing. */
 export interface DeviceFilter {
   /** `online` := status === 'online'; `offline` := status !== 'online' (includes connecting). */
   status?: 'online' | 'offline';
@@ -15,22 +12,6 @@ export interface DeviceFilter {
 
 const HEALTH_BANDS = new Set<HealthBand>(['healthy', 'watch', 'anomalous', 'unknown']);
 
-function matchesStatus(device: Device, status: DeviceFilter['status']): boolean {
-  if (status === 'online') return device.status === 'online';
-  if (status === 'offline') return device.status !== 'online';
-  return true;
-}
-
-/** Filter `devices` down to those satisfying every set field of `filter`. */
-export function applyDeviceFilter(devices: readonly Device[], filter: DeviceFilter): Device[] {
-  return devices.filter((d) => {
-    if (!matchesStatus(d, filter.status)) return false;
-    if (filter.maintenance && d.maintenance_on !== true) return false;
-    if (filter.health && healthBand(d.anomaly_rate) !== filter.health) return false;
-    return true;
-  });
-}
-
 /** Build a `DeviceFilter` from URL search params, dropping any unrecognized value. */
 export function parseDeviceFilter(params: URLSearchParams): DeviceFilter {
   const filter: DeviceFilter = {};
@@ -40,11 +21,6 @@ export function parseDeviceFilter(params: URLSearchParams): DeviceFilter {
   const health = params.get('health');
   if (health && HEALTH_BANDS.has(health as HealthBand)) filter.health = health as HealthBand;
   return filter;
-}
-
-/** Whether any narrowing is in effect. */
-export function isDeviceFilterActive(filter: DeviceFilter): boolean {
-  return filter.status !== undefined || filter.maintenance === true || filter.health !== undefined;
 }
 
 /** A short human-readable label for the active filter, or null when inactive. */

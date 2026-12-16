@@ -51,7 +51,7 @@ Manifests reach the server two ways:
 | From | What it does |
 |---|---|
 | Device detail page | An **upgrade** button appears for one device when a newer manifest matches its operating system and architecture |
-| Device list | **Upgrade all agents** pushes to every outdated device, choosing each machine's newest matching build and reporting per-device success and failure counts |
+| Device list | **Upgrade all agents** shows while the server holds a build. It sends each build the server holds to every connected machine of the tenant not on it, and reports how many machines took it and which builds were refused |
 
 A push reaches the administrator's own tenant only. A machine of another tenant
 never takes the build, even when the push names it.

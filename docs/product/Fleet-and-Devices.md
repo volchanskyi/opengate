@@ -68,13 +68,17 @@ customer, or opens it up to the whole tenant.
 
 ## Finding a device
 
-- **Search** — filter the list by hostname as you type.
+- **Search** — narrow the list to devices whose hostname or operating system
+  holds the typed text, ignoring case. The server runs the search over the whole
+  customer, so a match on a device not yet scrolled to still shows, and the bar
+  shows how many devices match out of how many the customer and site hold.
 - **Site sidebar** — narrow to one site within the selected customer, or pick
   **Not Assigned** for the devices filed under no site. Not Assigned appears once
   the customer has a site, for everyone; an administrator can also drop a device
   card on it to take the device out of its site.
 - **URL filters** — `status`, `health` and `maintenance` are query parameters, so
-  a filtered view can be bookmarked or pasted to a colleague.
+  a filtered view can be bookmarked or pasted to a colleague. The server applies
+  them, with the search, before the list is sent.
 - **Show All Devices** — beside *Add Device*, clears the picked site (or Not
   Assigned), the URL filter and the search text in one step. It is greyed out
   while the list already shows every device.
@@ -82,6 +86,13 @@ customer, or opens it up to the whole tenant.
 The picked site stays picked when the reader comes back to the list from another
 page, and choosing another customer drops it — a site belongs to one customer, so *Front Desk* picked under Acme
 Dental gives way to all of Bright Law's devices rather than an empty grid.
+
+The list loads a page of devices at a time in hostname order
+([`DefaultPageSize`](../../server/internal/device/list_page.go)), and the next page
+as the reader scrolls near the end. While the page is open it reads again the
+devices already loaded
+([`DEVICE_LIST_POLL_MS`](../../web/src/features/devices/DeviceList.tsx)), so a grid
+nobody scrolled costs one page however large the customer is.
 
 Each device card carries a status badge, a health badge, a maintenance badge when
 the machine is in maintenance, and a hint of the machine's discovered footprint

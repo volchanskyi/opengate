@@ -42,13 +42,15 @@ func TestPostgresDevices_CRUD(t *testing.T) {
 	})
 
 	t.Run("list by site", func(t *testing.T) {
-		ds, err := devices.List(ctx, device.Filter{SiteID: g.ID})
+		dsPage, err := devices.List(ctx, device.Filter{SiteID: g.ID})
+		ds := dsPage.Devices
 		require.NoError(t, err)
 		assert.GreaterOrEqual(t, len(ds), 1)
 	})
 
 	t.Run("list all", func(t *testing.T) {
-		ds, err := devices.List(ctx, device.Filter{})
+		dsPage, err := devices.List(ctx, device.Filter{})
+		ds := dsPage.Devices
 		require.NoError(t, err)
 		assert.GreaterOrEqual(t, len(ds), 1)
 	})

@@ -385,15 +385,17 @@ func TestTheHostAndItsSessionListNameTheHolderAndNeverTheToken(t *testing.T) {
 	assert.NotContains(t, list.Text(), opened.Token, "no page is handed a session's credential")
 	assert.Contains(t, list.Text(), `"holder_name":"Alice"`)
 
-	var fleet []struct {
-		ID      uuid.UUID `json:"id"`
-		Session *struct {
-			HolderName string `json:"holder_name"`
-		} `json:"session"`
+	var fleet struct {
+		Items []struct {
+			ID      uuid.UUID `json:"id"`
+			Session *struct {
+				HolderName string `json:"holder_name"`
+			} `json:"session"`
+		} `json:"items"`
 	}
 	bob.Get("/api/v1/devices").Into(&fleet)
 	var listed bool
-	for _, d := range fleet {
+	for _, d := range fleet.Items {
 		if d.ID == machine.DeviceID {
 			listed = true
 			require.NotNil(t, d.Session, "the fleet list shows the held host as held")

@@ -34,7 +34,8 @@ func TestADeviceReadNamesTheTechnicianHoldingItsSession(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, other.Session, "a free host carries no holder")
 
-	listed, err := devices.List(ctx, device.Filter{})
+	listedPage, err := devices.List(ctx, device.Filter{})
+	listed := listedPage.Devices
 	require.NoError(t, err)
 	var seen int
 	for _, d := range listed {

@@ -100,10 +100,11 @@ export interface Device {
   identity_shared_at?: string;
 }
 
+// The e2e stack holds a handful of machines, so the largest page holds them all.
 export async function devices(request: APIRequestContext): Promise<Device[]> {
-  const resp = await request.get("/api/v1/devices", asAdmin());
+  const resp = await request.get("/api/v1/devices?limit=500", asAdmin());
   if (!resp.ok()) throw new Error(`listing devices: ${resp.status()} ${await resp.text()}`);
-  return resp.json();
+  return ((await resp.json()) as { items: Device[] }).items;
 }
 
 /** The device with this number, or null once it is deleted. */

@@ -123,7 +123,7 @@ test.describe("the rules the product actually ships", () => {
   }) => {
     const reply = await request.get("/api/v1/devices", auth(adminUser.token));
     expect(reply.status()).toBe(200);
-    const devices = (await reply.json()) as { hostname: string; capabilities: string[] }[];
+    const devices = ((await reply.json()) as { items: { hostname: string; capabilities: string[] }[] }).items;
 
     const machines = devices.filter((d) => d.hostname.startsWith("agent-"));
     expect(machines.length, "the stack must hold the machines that enrolled into it").toBeGreaterThan(0);

@@ -81,3 +81,4 @@
 | 129 | A workflow reports only work that happened — status read with errexit off, each job's status stated, only alerts outlive a cancel — and hands scripts their inputs named and as values | [ADR-129](../docs/adr/ADR-129-workflow-verdicts-and-inputs.md) |
 | 130 | Presence is the connection: one database conversation per sign-in, status written on connect and disconnect, last-seen refreshed in bulk, and a failed status write never ends a connection | [ADR-130](../docs/adr/ADR-130-presence-written-on-change.md) |
 | 131 | 64 tasks take machines in; sign-ins run a few at once per processor, the rest wait in customer turns up to 30 s of pace, then come back later; a full line refuses dials; consoles wait | [ADR-131](../docs/adr/ADR-131-sign-in-line.md) |
+| 132 | The device list is read in pages by hostname and number, searched and filtered by the server, with a first page counting matches and scope | [ADR-132](../docs/adr/ADR-132-device-list-pages.md) |

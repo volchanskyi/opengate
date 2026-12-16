@@ -232,7 +232,7 @@ export function siteWithDevices(baseUrl, token) {
     if (resp.status !== 200) {
       throw new Error(`setup: list devices returned ${resp.status}: ${resp.body}`);
     }
-    const machines = resp.json() || [];
+    const machines = (resp.json() || {}).items || [];
     if (machines.length > 0) {
       return { siteId, deviceIds: machines.slice(0, MACHINES_VISITED).map((machine) => machine.id) };
     }
@@ -247,13 +247,25 @@ export function devicesUrl(baseUrl, siteId) {
     : `${baseUrl}/api/v1/devices`;
 }
 
-/** The whole fleet as the server answered with it; fleet.js decides what an empty answer means. */
+/** The largest page the device list answers, so setup reads the fleet in the fewest requests. */
+const FLEET_PAGE = 500;
+
+/** The whole fleet, read page by page; fleet.js decides what an empty answer means. */
 export function readFleet(baseUrl, token) {
-  const resp = http.get(devicesUrl(baseUrl), { headers: authHeaders(token) });
-  if (resp.status !== 200) {
-    throw new Error(`setup: list devices returned ${resp.status}: ${resp.body}`);
-  }
-  return resp.json() || [];
+  const machines = [];
+  let cursor = "";
+  do {
+    const after = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+    const url = `${baseUrl}/api/v1/devices?limit=${FLEET_PAGE}${after}`;
+    const resp = http.get(url, { headers: authHeaders(token) });
+    if (resp.status !== 200) {
+      throw new Error(`setup: list devices returned ${resp.status}: ${resp.body}`);
+    }
+    const page = resp.json() || {};
+    machines.push(...(page.items || []));
+    cursor = page.next_cursor || "";
+  } while (cursor);
+  return machines;
 }
 
 /** What this run created, in the shape the cleanup pass reads. */

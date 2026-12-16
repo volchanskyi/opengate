@@ -341,10 +341,9 @@ jobs:
           . scripts/lib/kubectl-retry.sh
           probe() { kubectl_retry --unstarted -n "$NAMESPACE" exec "$PROBE_POD" -- curl -sS --max-time 20 "$@"; }
           for _ in $(seq 1 60); do
-            DEVICE_ID="$(probe "$DRILL_API_URL/api/v1/devices" \
+            DEVICE_ID="$(probe "$DRILL_API_URL/api/v1/devices?q=$MACHINE_POD&status=online" \
               -H "Authorization: Bearer $DRILL_API_TOKEN" \
-              | jq -r --arg h "$MACHINE_POD" \
-                  '[.[] | select(.hostname == $h and .status == "online") | .id] | first // empty')"
+              | jq -r --arg h "$MACHINE_POD" '[.items[] | select(.hostname == $h) | .id] | first // empty')"
             if [ -n "$DEVICE_ID" ]; then
               echo "DEVICE_ID=$DEVICE_ID" >>"$GITHUB_ENV"
               echo "the drill's machine is online as $DEVICE_ID"
@@ -504,10 +503,20 @@ jobs:
           . scripts/lib/kubectl-retry.sh
           probe() { kubectl_retry --unstarted -n "$NAMESPACE" exec "$PROBE_POD" -- curl -sS --max-time 20 "$@"; }
 
-          MINE="$(probe "$DRILL_API_URL/api/v1/devices" \
-            -H "Authorization: Bearer $DRILL_API_TOKEN" \
-            | jq -r --arg p "${DRILL_FLEET_PREFIX}-" --arg m "${MACHINE_POD:-}" \
-                '.[] | select((.hostname // "") | startswith($p) or . == $m) | .id' || true)"
+          # Every page of the machines whose hostname holds the drill's stem, kept to the drill's own.
+          drill_machines() {
+            local cursor="" page
+            while :; do
+              page="$(probe "$DRILL_API_URL/api/v1/devices?q=${DRILL_FLEET_PREFIX%%-*}-&limit=500${cursor:+&cursor=$cursor}" \
+                -H "Authorization: Bearer $DRILL_API_TOKEN")" || return 1
+              jq -r --arg p "${DRILL_FLEET_PREFIX}-" --arg m "${MACHINE_POD:-}" \
+                '.items[] | select((.hostname // "") | startswith($p) or . == $m) | .id' <<<"$page" || return 1
+              cursor="$(jq -r '.next_cursor // empty | @uri' <<<"$page")"
+              [ -n "$cursor" ] || return 0
+            done
+          }
+
+          MINE="$(drill_machines || true)"
 
           REMOVED=0
           for id in $MINE; do
@@ -517,10 +526,11 @@ jobs:
           done
           echo "removed $REMOVED machine(s) the drill enrolled"
 
-          LEFT="$(probe "$DRILL_API_URL/api/v1/devices" \
-            -H "Authorization: Bearer $DRILL_API_TOKEN" \
-            | jq -r --arg p "${DRILL_FLEET_PREFIX}-" --arg m "${MACHINE_POD:-}" \
-                '[ .[] | select((.hostname // "") | startswith($p) or . == $m) ] | length' || echo unknown)"
+          if LEFT_IDS="$(drill_machines)"; then
+            LEFT="$(grep -c . <<<"$LEFT_IDS" || true)"
+          else
+            LEFT=unknown
+          fi
           if [ "$LEFT" != "0" ]; then
             echo "::warning::the drill left ${LEFT} of its machines behind"
           else
