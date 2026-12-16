@@ -70,11 +70,19 @@ if [ -z "$token" ]; then
   exit 1
 fi
 
+# A token names the customer its machines join: the tenant's default one.
+customer="$(curl -sS "$BASE_URL/api/v1/organizations" -H "Authorization: Bearer $token" \
+  | jq -r '.[] | select(.is_default) | .id' || true)"
+if [ -z "$customer" ]; then
+  echo "✗ could not read the default customer" >&2
+  exit 1
+fi
+
 echo "▶ minting an enrolment token"
 enrolment="$(curl -sS -X POST "$BASE_URL/api/v1/enrollment-tokens" \
   -H 'Content-Type: application/json' \
   -H "Authorization: Bearer $token" \
-  -d '{"label":"browser test stack","max_uses":0,"expires_in_hours":24}' \
+  -d "{\"label\":\"browser test stack\",\"max_uses\":0,\"expires_in_hours\":24,\"organization_id\":\"$customer\"}" \
   | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' || true)"
 
 if [ -z "$enrolment" ]; then

@@ -30,7 +30,7 @@ Developer docs start at [`docs/Home.md`](docs/Home.md); how they are kept:
 
 | Rule | Concern | Enforced by |
 |---|---|---|
-| [`rules/git.md`](.claude/rules/git.md) | branching (`dev` only), identity, commits, push | `pretooluse-git-commit-guard.sh`, `pretooluse-git-push-guard.sh` |
+| [`rules/git.md`](.claude/rules/git.md) | branching (`dev` only), identity, commits and their messages, push | `pretooluse-git-commit-guard.sh` (with `check-comments message`), `pretooluse-git-push-guard.sh` |
 | [`rules/tdd.md`](.claude/rules/tdd.md) | write failing test before product or infrastructure code | `pretooluse-tdd-gate.sh`, `pretooluse-bash-source-write-guard.sh` |
 | [`rules/tests-determinism.md`](.claude/rules/tests-determinism.md) | tests always run — no silent skips (Go/web/Rust) | `pretooluse-test-skip-guard.sh` |
 | [`rules/test-value.md`](.claude/rules/test-value.md) | a test asserts on the code that ships and restores what it patches; no test for a hook, skill or script; a harness unit test covers code of six or more paths, and the load-test kit holds none | `pretooluse-test-value-guard.sh`, `test-value.test.sh`, `pretooluse-write-guard.sh`, `harness-test-check.py` |

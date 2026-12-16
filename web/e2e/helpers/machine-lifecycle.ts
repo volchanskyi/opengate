@@ -119,11 +119,21 @@ export async function deleteDevice(request: APIRequestContext, id: string): Prom
   if (!resp.ok() && resp.status() !== 404) throw new Error(`deleting device ${id}: ${resp.status()} ${await resp.text()}`);
 }
 
+/** The tenant's default customer, which a join code names when a case wants no other. */
+async function defaultCustomer(request: APIRequestContext): Promise<string> {
+  const resp = await request.get("/api/v1/organizations", asAdmin());
+  if (!resp.ok()) throw new Error(`reading customers: ${resp.status()} ${await resp.text()}`);
+  const customers: { id: string; is_default: boolean }[] = await resp.json();
+  const found = customers.find((c) => c.is_default);
+  if (!found) throw new Error("the tenant has no default customer");
+  return found.id;
+}
+
 /** A join code of its own, so a case can read how often it was spent. */
 export async function mintJoinCode(request: APIRequestContext, label: string): Promise<{ id: string; token: string }> {
   const resp = await request.post("/api/v1/enrollment-tokens", {
     ...asAdmin(),
-    data: { label, max_uses: 0, expires_in_hours: 1 },
+    data: { label, max_uses: 0, expires_in_hours: 1, organization_id: await defaultCustomer(request) },
   });
   if (!resp.ok()) throw new Error(`minting a join code: ${resp.status()} ${await resp.text()}`);
   return resp.json();

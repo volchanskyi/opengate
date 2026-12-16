@@ -119,7 +119,7 @@ the **Add Device** page (`/setup`).
 
 | Action | Detail |
 |---|---|
-| Create | Give the token a label, a use cap and an expiry |
+| Create | Pick the customer its machines join and, optionally, one of its sites; give it a label, a use cap and an expiry |
 | Reveal or mask | The token value can be shown for copying, then hidden again |
 | Delete | Remove one token |
 | Clean up | Remove every inactive token — expired or exhausted — behind a confirm step |

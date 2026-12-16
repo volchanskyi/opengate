@@ -29,6 +29,28 @@ commit.
   immediately before yielding.
 - Never leave committed changes un-pushed after the implementation is complete.
 
+## Commit messages
+
+**Enforced by:** [`pretooluse-git-commit-guard.sh`](../hooks/pretooluse-git-commit-guard.sh),
+which hands the message to the `message` mode of
+[`scripts/check-comments`](../../scripts/check-comments/). **No bypass.**
+
+- A message describes only the change it carries, in the present tense, under a short
+  imperative subject.
+- It names no earlier run, failure or old behaviour, no later commit or plan step, no measured
+  readings, and never who chose a change.
+- It is held to the `link`, `date`, `history` and `person` codes of
+  [`code-comments.md`](code-comments.md#what-the-checker-refuses), and to two codes of its own:
+
+  | Code | Refused |
+  |---|---|
+  | `attribution` | `Ivan`; `my`, `your`, `his`, `her` or `their` before `call`, `choice` or `decision`; `decided`, `chose`, `approved` |
+  | `other-commit` | `next`, `later`, `earlier`, `previous` or `follow-on` before `commit`; `was`, `were`, `used to`, `will`, `next step`, `TODO` |
+
+- The last line, the `Plan:` line
+  ([`plans-and-adrs.md`](plans-and-adrs.md#every-commit-names-its-plan)), is read by the guard
+  alone.
+
 ## Identity
 
 Every commit is authored by Ivan Volchanskyi. No co-authors, no co-author

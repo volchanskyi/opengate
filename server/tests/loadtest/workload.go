@@ -22,15 +22,12 @@ type fixtureRequest struct {
 	runFor time.Duration
 }
 
-// builtFleet is the fleet the fixture step built, the administrator session that files
-// each arriving machine, and the credential those machines spend.
+// builtFleet is the fleet the fixture step built, with the token of each of its sites.
 type builtFleet struct {
 	fixture *BuiltFixture
-	client  *FixtureClient
-	token   string
 }
 
-// buildFixtureIfAsked builds the fleet the run measures against and returns its enrolment token.
+// buildFixtureIfAsked builds the fleet the run measures against, with an enrolment token per site.
 // A run given no administrator builds nothing and measures what is already there.
 func buildFixtureIfAsked(request fixtureRequest) builtFleet {
 	if request.account == "" || request.baseURL == "" {
@@ -53,7 +50,7 @@ func buildFixtureIfAsked(request fixtureRequest) builtFleet {
 
 	fmt.Printf("Fixture built: %d customers, %d sites, %d accounts, %d machines to enrol\n",
 		len(built.Customers), built.Sites, len(built.Users), built.PlannedDevices)
-	return builtFleet{fixture: &built, client: client, token: built.EnrollmentToken}
+	return builtFleet{fixture: &built}
 }
 
 // planRequested plans the fleet the request names: its split over its devices, else the profile's.
@@ -68,13 +65,22 @@ func planRequested(request fixtureRequest) (FixturePlan, error) {
 	return PlanFixture(size, request.seed)
 }
 
-// filerFor builds the estate's filer, or nil when there is no fleet to file.
-// The run's held credentials give the filer the certificate a machine dials with.
-func (b builtFleet) filerFor(credentials agentCredentials, estate int, profile *Profile) *estateFiler {
-	if b.fixture == nil || b.client == nil {
+// readyFor counts the estate's arrivals towards its announcement, or is nil with no fleet built.
+func (b builtFleet) readyFor(estate int, profile *Profile) *estateReady {
+	if b.fixture == nil {
 		return nil
 	}
-	return newEstateFiler(b.client, *b.fixture, credentials, estate, filingLevel(profile, estate))
+	return newEstateReady(readyLevel(profile, estate))
+}
+
+// tokenFor is the enrolment token of the machine at index: its site's for a built fleet, given
+// one for a run measuring what is already there.
+func (b builtFleet) tokenFor(estate int, given string) func(index int) string {
+	if b.fixture == nil {
+		return func(int) string { return given }
+	}
+	fixture := *b.fixture
+	return func(index int) string { return fixture.TokenFor(index, estate) }
 }
 
 // reportingFleet is a fleet that can be wound down and asked what happened.
@@ -85,13 +91,13 @@ type reportingFleet interface {
 }
 
 // runWorkload walks the profile's phases under the venue's readings, or offers the whole fleet at
-// once without one; fleet and filer share credentials, so no machine is filed under a new identity.
+// once without one.
 func runWorkload(profile *Profile, agents int, agentPlan []tenantAgent,
 	credentials agentCredentials, addr string, opts loadOptions, readings PhaseReadings,
-	filer *estateFiler, clock Clock, venue SafetyReader,
+	ready *estateReady, clock Clock, venue SafetyReader,
 ) ([]agentResult, []PhaseResult, *float64, string) {
 	if profile == nil {
-		return runFlat(agents, agentPlan, credentials, addr, opts, readings.Busy, filer)
+		return runFlat(agents, agentPlan, credentials, addr, opts, readings.Busy, ready)
 	}
 
 	// The estate is fixed and its machines enrol once, so a level beyond it is a mis-sized run.
@@ -102,7 +108,7 @@ func runWorkload(profile *Profile, agents int, agentPlan []tenantAgent,
 	roster := newAgentRoster(agentPlan)
 
 	fleet := NewQUICFleetWithProbe(
-		estateStart(roster, credentials, addr, opts, filer),
+		estateStart(roster, credentials, addr, opts, ready),
 		phaseProbe(agentPlan, credentials, addr, opts))
 
 	results, phases, err := runProfile(profile, fleet, clock, venue, readings)
@@ -116,7 +122,7 @@ func runWorkload(profile *Profile, agents int, agentPlan []tenantAgent,
 // estateStart is one machine's start: it takes a machine nobody is connected as and gives it back.
 // With none free it reports ErrEstateExhausted, since two live connections on one identity clash.
 func estateStart(roster *agentRoster, credentials agentCredentials, addr string, opts loadOptions,
-	filer *estateFiler,
+	ready *estateReady,
 ) StartAgent {
 	return func(ctx context.Context, _ int, presence fleetPresence) agentResult {
 		machine, giveBack, ok := roster.take()
@@ -125,7 +131,7 @@ func estateStart(roster *agentRoster, credentials agentCredentials, addr string,
 		}
 		defer giveBack()
 		return runAgentWithContext(ctx, credentials, addr, machine, opts,
-			fleetPresence{Arrived: arrivalOf(presence.Arrived, filer, machine), Left: presence.Left})
+			fleetPresence{Arrived: arrivalOf(presence.Arrived, ready, machine), Left: presence.Left})
 	}
 }
 
@@ -142,7 +148,7 @@ func runProfile(profile *Profile, fleet reportingFleet, clock Clock, read Safety
 // runFlat offers every machine at once and waits for all of them.
 // The one phase is the whole run, so the target's busy-ness brackets all of it.
 func runFlat(agents int, agentPlan []tenantAgent, credentials agentCredentials,
-	addr string, opts loadOptions, busy TargetBusy, filer *estateFiler,
+	addr string, opts loadOptions, busy TargetBusy, ready *estateReady,
 ) ([]agentResult, []PhaseResult, *float64, string) {
 	closeBusy := busy.Bracket()
 	startedAt := time.Now()
@@ -155,7 +161,7 @@ func runFlat(agents int, agentPlan []tenantAgent, credentials agentCredentials,
 			defer wg.Done()
 			machine := agentPlan[idx]
 			results[idx] = runAgent(credentials, addr, machine, opts,
-				fleetPresence{Arrived: arrivalOf(nil, filer, machine)})
+				fleetPresence{Arrived: arrivalOf(nil, ready, machine)})
 		}(i)
 	}
 	wg.Wait()

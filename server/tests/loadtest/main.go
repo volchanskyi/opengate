@@ -176,23 +176,19 @@ func run() int {
 	})
 	fixture := fleet.fixture
 	announceTechnicians(*techniciansReady)
-	if fleet.token != "" {
-		*enrollToken = fleet.token
-	}
 
-	source, err := newAgentCredentials(*enrollURL, *enrollToken)
+	source, err := newAgentCredentials(*enrollURL, fleet.tokenFor(*agents, *enrollToken))
 	if err != nil {
 		log.Fatalf("agent credentials: %v", err)
 	}
-	// enrolOnce mints each machine's identity once; the fleet dials with it and the filer reads
-	// its identifier.
+	// enrolOnce mints each machine's identity once, and the fleet dials with it on every reconnect.
 	credentials := enrolOnce(source)
-	filer := fleet.filerFor(credentials, *agents, profile)
+	ready := fleet.readyFor(*agents, profile)
 	// The install's registrations are read here and taken off the run's, so the figure is the walk's.
 	var installed *ServerRegistration
 	if *enrolFirstFlag {
 		install := firstLifeOf(credentials, *addr)
-		writeEnrolFirst(enrolFirst(context.Background(), agentPlan, install, filer, enrolFirstInFlight), len(agentPlan))
+		writeEnrolFirst(enrolFirst(context.Background(), agentPlan, install, ready, enrolFirstInFlight), len(agentPlan))
 		installed = readServerRegistration(*metricsURL)
 	}
 
@@ -254,7 +250,7 @@ func run() int {
 			Registration: NewPhaseRegistration(*metricsURL),
 			Inventory:    NewInventoryBurst(inventory, *metricsURL),
 			Live:         liveSent,
-		}, filer, clock, venue)
+		}, ready, clock, venue)
 	totalDur := time.Since(start)
 	live := liveAcceptanceOver(liveAtStart, readLiveAcceptance(*metricsURL))
 
@@ -294,7 +290,6 @@ func run() int {
 		TechnicianHeadroom:   technicianHeadroom,
 		Journeys:             readJourneys(*journeysPath),
 		FixtureWeight:        readFixtureWeight(*fixtureWeightPath),
-		Filer:                filer,
 		Phases:               phases,
 		FlatTargetBusy:       flatBusy,
 		FlatTargetBusyAbsent: flatBusyAbsent,

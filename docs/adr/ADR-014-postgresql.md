@@ -42,6 +42,16 @@ start time.
 ## Consequences
 
 Migrations run with `golang-migrate` and are verified after every deploy.
+
+The server keeps part of its connection pool for technicians: work that is not a
+signed-in technician's request — machines signing in, enrolling, catching up,
+and the timer jobs — takes a place before a connection, and there are as many
+places as connections less the ones kept
+([`places.go`](../../server/internal/dbtx/places.go)). A customer's rollout can
+take every connection the server has, which leaves a technician's device list
+waiting behind it for seconds; the kept connections give a console request one
+however busy the fleet keeps the rest.
+
 Connection-pool occupancy is published, because a slow query and a query waiting
 for a connection look identical until the pool says which it was. Each database
 logs a slow statement and a lock wait that outlasts the deadlock check, at the

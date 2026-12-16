@@ -148,6 +148,9 @@ func tenantIsolationProbes() []tenantIsolationProbe {
 		{"enrollment_tokens",
 			`SELECT COUNT(*) FROM enrollment_tokens`,
 			`SELECT COUNT(*) FROM enrollment_tokens WHERE tenant_id = $1`},
+		{"enrollment_uses",
+			`SELECT COUNT(*) FROM enrollment_uses`,
+			`SELECT COUNT(*) FROM enrollment_uses WHERE tenant_id = $1`},
 		{"security_groups",
 			`SELECT COUNT(*) FROM security_groups`,
 			`SELECT COUNT(*) FROM security_groups WHERE tenant_id = $1`},
@@ -267,8 +270,10 @@ func seedTenantRows(t *testing.T, ctx context.Context, db *sql.DB, f tenantFixtu
 		f.tenantID, f.userID)
 	exec(`INSERT INTO amt_devices (uuid, tenant_id, device_id) VALUES ($1, $2, $3)`,
 		uuid.New(), f.tenantID, f.deviceID)
-	exec(`INSERT INTO enrollment_tokens (id, tenant_id, token, created_by, expires_at) VALUES ($1, $2, $3, $4, $5)`,
-		f.enrollID, f.tenantID, "enroll-"+f.enrollID.String(), f.userID, now.Add(time.Hour))
+	exec(`INSERT INTO enrollment_tokens (id, tenant_id, organization_id, site_id, token, created_by, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		f.enrollID, f.tenantID, f.orgID, f.siteID, "enroll-"+f.enrollID.String(), f.userID, now.Add(time.Hour))
+	exec(`INSERT INTO enrollment_uses (id, tenant_id, token_id, device_id) VALUES ($1, $2, $3, $4)`,
+		uuid.New(), f.tenantID, f.enrollID, f.deviceID)
 	exec(`INSERT INTO security_groups (id, tenant_id, name) VALUES ($1, $2, $3)`,
 		f.secGroupID, f.tenantID, "isolation-sg-"+f.secGroupID.String())
 	exec(`INSERT INTO security_group_members (group_id, tenant_id, user_id) VALUES ($1, $2, $3)`,

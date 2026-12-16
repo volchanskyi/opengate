@@ -126,3 +126,23 @@ func ids(orgs []*organization.Organization) []uuid.UUID {
 	}
 	return out
 }
+
+func TestTheCustomerListMarksTheDefaultCustomer(t *testing.T) {
+	t.Parallel()
+	tenant := newEmptyTenant(t)
+
+	contoso := tenant.create(t, "Contoso")
+	tenant.create(t, "Fabrikam")
+
+	listed, err := tenant.repo.List(tenant.ctx, true)
+	require.NoError(t, err)
+	marked := map[uuid.UUID]bool{}
+	for _, org := range listed {
+		marked[org.ID] = org.IsDefault
+	}
+	assert.Len(t, marked, 2)
+	assert.True(t, marked[contoso], "the tenant's first customer is its default")
+	got, err := tenant.repo.Get(tenant.ctx, contoso)
+	require.NoError(t, err)
+	assert.True(t, got.IsDefault)
+}

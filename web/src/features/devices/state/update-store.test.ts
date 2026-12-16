@@ -28,6 +28,7 @@ const fakeToken = {
   token: 'abcdef1234567890',
   label: 'test-token',
   created_by: 'u1',
+  organization_id: 'acme',
   max_uses: 5,
   use_count: 0,
   expires_at: '2024-01-02T00:00:00Z',
@@ -43,6 +44,17 @@ describe('update store', () => {
       isLoading: false,
       error: null,
     });
+  });
+
+  it('fetchTokenSites reads every site of the tenant, whichever customer is picked', async () => {
+    const site = { id: 's1', name: 'Head Office', organization_id: 'acme',
+      created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-01T00:00:00Z' };
+    mockGet.mockResolvedValueOnce({ data: [site], error: undefined });
+
+    await useUpdateStore.getState().fetchTokenSites();
+
+    expect(useUpdateStore.getState().tokenSites).toEqual([site]);
+    expect(mockGet).toHaveBeenCalledWith('/api/v1/sites');
   });
 
   it('fetchManifests populates manifests array', async () => {
@@ -84,10 +96,10 @@ describe('update store', () => {
     mockPost.mockResolvedValueOnce({ data: fakeToken, error: undefined });
     mockGet.mockResolvedValueOnce({ data: [fakeToken], error: undefined });
 
-    await useUpdateStore.getState().createEnrollmentToken({ label: 'test', max_uses: 5, expires_in_hours: 24 });
+    await useUpdateStore.getState().createEnrollmentToken({ organization_id: 'acme', label: 'test', max_uses: 5, expires_in_hours: 24 });
 
     expect(mockPost).toHaveBeenCalledWith('/api/v1/enrollment-tokens', {
-      body: { label: 'test', max_uses: 5, expires_in_hours: 24 },
+      body: { organization_id: 'acme', label: 'test', max_uses: 5, expires_in_hours: 24 },
     });
     expect(useUpdateStore.getState().enrollmentTokens).toEqual([fakeToken]);
   });
@@ -95,7 +107,7 @@ describe('update store', () => {
   it('createEnrollmentToken handles error', async () => {
     mockPost.mockResolvedValueOnce({ data: undefined, error: { error: 'forbidden' } });
 
-    await useUpdateStore.getState().createEnrollmentToken({ label: '', max_uses: 0, expires_in_hours: 24 });
+    await useUpdateStore.getState().createEnrollmentToken({ organization_id: 'acme', label: '', max_uses: 0, expires_in_hours: 24 });
 
     expect(useUpdateStore.getState().error).toBe('forbidden');
   });

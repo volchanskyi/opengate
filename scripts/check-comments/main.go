@@ -49,7 +49,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	rest := flags.Args()
 	if len(rest) == 0 {
-		fmt.Fprintln(stderr, "usage: check-comments [--root DIR] [--typescript DIR] [--scope FILE] sweep [PATH...] | hook | same-code BASE [--no-new-comments] [--declared FILE] [PATH...] | stats [PATH...]")
+		fmt.Fprintln(stderr, "usage: check-comments [--root DIR] [--typescript DIR] [--scope FILE] sweep [PATH...] | hook | same-code BASE [--no-new-comments] [--declared FILE] [PATH...] | stats [PATH...] | message")
 		return 2
 	}
 	modes := map[string]func(options, []string) (int, error){
@@ -57,6 +57,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		"hook":      hook,
 		"same-code": sameCodeMode,
 		"stats":     stats,
+		"message":   message,
 	}
 	mode, ok := modes[rest[0]]
 	if !ok {

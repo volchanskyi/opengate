@@ -49,7 +49,8 @@ The wall itself, and the mechanism that enforces it, are in
 - **Moving a device to another customer clears its site** in the same step.
 - **Site names are unique within a customer**, not across the tenant — "Head
   Office" names a different building for each one.
-- **Filing is decided by the server.** A registering agent's site counts only if
+- **Filing is decided by the server.** A new machine lands in the customer and
+  site its enrollment token names; a registering agent's own site counts only if
   it belongs to the customer the device lands in, and a reconnect never refiles a
   machine.
 

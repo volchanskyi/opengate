@@ -252,12 +252,17 @@ jobs:
           echo "::add-mask::$TOKEN"
           echo "DRILL_API_TOKEN=$TOKEN" >>"$GITHUB_ENV"
 
+          # The token names the customer its machine joins: the tenant's default one.
+          CUSTOMER="$(probe "$DRILL_API_URL/api/v1/organizations" -H "Authorization: Bearer $TOKEN" \
+            | jq -r '.[] | select(.is_default) | .id')"
+          test -n "$CUSTOMER" || { echo "::error::could not read the default customer"; exit 1; }
           # The token comes from the public endpoint an installer uses and expires within the hour.
           # The certificate authority's key stays in the cluster: it mints a trusted machine.
           ENROLMENT="$(probe -X POST "$DRILL_API_URL/api/v1/enrollment-tokens" \
             -H 'Content-Type: application/json' \
             -H "Authorization: Bearer $TOKEN" \
-            -d '{"label":"nightly network drill","max_uses":0,"expires_in_hours":1}' \
+            -d "$(jq -cn --arg customer "$CUSTOMER" \
+              '{label: "nightly network drill", max_uses: 0, expires_in_hours: 1, organization_id: $customer}')" \
             | jq -r '.token // empty')"
           test -n "$ENROLMENT" || { echo "::error::could not mint an enrolment token"; exit 1; }
           echo "::add-mask::$ENROLMENT"

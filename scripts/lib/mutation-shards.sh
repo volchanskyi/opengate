@@ -424,7 +424,7 @@ mutation_go_shard_units() {
       echo "file:internal/api/handlers_rules_read.go file:internal/api/handlers_rules_rollout.go"
       ;;
     go-api-enrollment)
-      echo "file:internal/api/handlers_enrollment.go file:internal/api/handlers_install.go"
+      echo "file:internal/api/handlers_enrollment.go file:internal/api/handlers_enroll.go file:internal/api/handlers_install.go"
       ;;
     go-api-updates-purge)
       echo "file:internal/api/handlers_updates.go file:internal/api/handlers_purge.go"
@@ -454,7 +454,7 @@ mutation_go_shard_units() {
       echo "file:internal/alerts/types.go file:internal/alerts/limits.go file:internal/alerts/noise.go file:internal/alerts/postgres.go file:internal/alerts/postgres_fold.go file:internal/alerts/postgres_lifecycle.go file:internal/alerts/postgres_limits.go file:internal/alerts/postgres_noise.go file:internal/alerts/postgres_retention.go"
       ;;
     go-domain-persistence)
-      echo "dir:internal/auth dir:internal/certledger dir:internal/db dir:internal/dbtx dir:internal/device dir:internal/inventory dir:internal/lifecycle dir:internal/organization dir:internal/settings dir:internal/session dir:internal/audit dir:internal/usecase"
+      echo "dir:internal/auth dir:internal/certledger dir:internal/db dir:internal/dbtx dir:internal/device dir:internal/observe dir:internal/inventory dir:internal/lifecycle dir:internal/organization dir:internal/settings dir:internal/session dir:internal/audit dir:internal/usecase"
       ;;
     go-amt)
       echo "dir:internal/amt"

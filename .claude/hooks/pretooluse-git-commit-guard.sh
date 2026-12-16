@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Refuses a commit in this project's clones and work trees at the first failing check: trailer,
-# skipped hooks, identity, branch, upstream, nightly review, Plan: line, proofs, TDD backup.
+# Refuses a commit in this project's clones and work trees at the first failing check: trailer, no
+# hooks, identity, branch, upstream, nightly review, Plan: line, message, proofs, TDD backup.
 set -euo pipefail
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
@@ -227,6 +227,21 @@ case "$plan_line" in
     block git-plan-line "git commit refused: the message has no Plan: line (its last line reads '${plan_line}'). $plan_help"
     ;;
 esac
+
+# The comment checker holds the message to the commit-message rule; it leaves the Plan: line here.
+message_status=0
+message_findings="$(cd "$root" && GO111MODULE=off go run ./scripts/check-comments message <<<"$message" 2>&1)" || message_status=$?
+# A refusal names each phrase on a line of its own; a build failure exits 1 as well and names none.
+refused_phrases="$(grep '^message:' <<<"$message_findings" || true)"
+if [ "$message_status" -ne 0 ] && [ -n "$refused_phrases" ]; then
+  block git-commit-message "git commit refused: the message breaks the commit-message rule in .claude/rules/git.md:
+${refused_phrases}
+A message describes only the change it carries, in the present tense."
+fi
+if [ "$message_status" -ne 0 ]; then
+  block git-commit-message "git commit refused: the commit-message check could not run:
+${message_findings}"
+fi
 
 if ! tidy_done_matches; then
   block git-tidy-up-first "git commit refused: no finished /refactor for the content on disk. The order is: /refactor (scripts/refactor-gate.sh start … finish), then ./scripts/precommit-gauntlet.sh, then the commit. Any edit after /refactor finishes — a new file included — starts the order over. Keep the commit message file, and any log of the run, outside the work tree: a new file there is content the proofs never saw."

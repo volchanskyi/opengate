@@ -275,6 +275,15 @@ func SeedSite(t testing.TB, ctx context.Context, s *db.PostgresStore) *device.Si
 	return SeedSiteIn(t, ctx, s, organizationID)
 }
 
+// DefaultCustomer returns the default customer of ctx's tenant, the default tenant when unset.
+func DefaultCustomer(t testing.TB, ctx context.Context, s *db.PostgresStore) uuid.UUID {
+	t.Helper()
+	ctx, _ = tenantOrDefault(ctx, false)
+	organizationID, err := NewTestOrganizations(t, s).EnsureDefault(ctx)
+	require.NoError(t, err)
+	return organizationID
+}
+
 // SeedSiteIn inserts a site under the customer organizationID and returns it.
 func SeedSiteIn(t testing.TB, ctx context.Context, s *db.PostgresStore, organizationID uuid.UUID) *device.Site {
 	t.Helper()

@@ -7,8 +7,8 @@ vi.mock('../../lib/api', () => ({
   api: { GET: vi.fn().mockResolvedValue({ data: [], response: { ok: true } }) },
 }));
 
-const contoso = { id: 'org-1', name: 'Contoso', created_at: '', updated_at: '' };
-const fabrikam = { id: 'org-2', name: 'Fabrikam', created_at: '', updated_at: '' };
+const contoso = { id: 'org-1', name: 'Contoso', is_default: true, created_at: '', updated_at: '' };
+const fabrikam = { id: 'org-2', name: 'Fabrikam', is_default: false, created_at: '', updated_at: '' };
 
 const fetchOrganizations = vi.fn().mockResolvedValue(undefined);
 const selectOrganization = vi.fn();

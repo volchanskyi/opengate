@@ -17,22 +17,24 @@ func Scoped(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	if !ok {
 		return ErrTenantRequired
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin tenant tx: %w", err)
-	}
-	defer tx.Rollback()
+	return Within(ctx, db, func() error {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin tenant tx: %w", err)
+		}
+		defer tx.Rollback()
 
-	if err := SetLocal(ctx, tx, tenant); err != nil {
-		return err
-	}
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit tenant tx: %w", err)
-	}
-	return nil
+		if err := SetLocal(ctx, tx, tenant); err != nil {
+			return err
+		}
+		if err := fn(tx); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit tenant tx: %w", err)
+		}
+		return nil
+	})
 }
 
 // SetLocalStatement sets the tenant GUCs for the transaction it runs in, from SetLocalArgs.

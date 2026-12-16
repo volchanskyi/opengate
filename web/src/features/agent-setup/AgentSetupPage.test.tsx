@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useUpdateStore } from '../devices';
+import { useOrganizationStore } from '../organizations';
 import { useAuthStore } from '../../state/auth-store';
 import { AgentSetupPage } from './AgentSetupPage';
 
@@ -46,6 +47,7 @@ const fakeToken = {
   token: 'abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
   label: 'Quick setup',
   created_by: 'u1',
+  organization_id: 'acme',
   max_uses: 0,
   use_count: 0,
   expires_at: '2099-01-01T00:00:00Z',
@@ -57,6 +59,7 @@ const expiredToken = {
   token: 'expired0000000000000000000000000000000000000000000000000000000000',
   label: 'Old token',
   created_by: 'u1',
+  organization_id: 'acme',
   max_uses: 0,
   use_count: 3,
   expires_at: '2020-01-01T00:00:00Z',
@@ -68,10 +71,27 @@ const exhaustedToken = {
   token: 'exhausted000000000000000000000000000000000000000000000000000000',
   label: 'Limited token',
   created_by: 'u1',
+  organization_id: 'acme',
   max_uses: 5,
   use_count: 5,
   expires_at: '2099-01-01T00:00:00Z',
   created_at: '2024-01-01T00:00:00Z',
+};
+
+const acme = {
+  id: 'acme',
+  name: 'Acme',
+  is_default: true,
+  created_at: '2024-01-01T00:00:00Z',
+  updated_at: '2024-01-01T00:00:00Z',
+};
+
+const headOffice = {
+  id: 'acme-hq',
+  name: 'Head Office',
+  organization_id: 'acme',
+  created_at: '2024-01-01T00:00:00Z',
+  updated_at: '2024-01-01T00:00:00Z',
 };
 
 // No-op fetch functions to prevent useEffect from overwriting test state.
@@ -94,9 +114,12 @@ describe('AgentSetupPage', () => {
       error: null,
       fetchManifests: noopFetch,
       fetchEnrollmentTokens: noopFetch,
+      fetchTokenSites: noopFetch,
+      tokenSites: [headOffice],
       createEnrollmentToken: noopCreate,
       deleteEnrollmentToken: noopDelete,
     });
+    useOrganizationStore.setState({ organizations: [acme], fetchOrganizations: noopFetch });
   });
 
   it('renders page title', () => {
@@ -175,18 +198,31 @@ describe('AgentSetupPage', () => {
   it('calls createEnrollmentToken on form submit', async () => {
     render(<AgentSetupPage />);
     await userEvent.click(screen.getByText('New Token'));
+    fireEvent.change(screen.getByLabelText('Customer'), { target: { value: 'acme' } });
     await userEvent.click(screen.getByText('Create'));
     expect(noopCreate).toHaveBeenCalledWith({
+      organization_id: 'acme',
       label: 'Quick setup',
       max_uses: 0,
       expires_in_hours: 24,
     });
   });
 
+  it('the token form offers the tenant\'s customers and their sites', async () => {
+    render(<AgentSetupPage />);
+    await userEvent.click(screen.getByText('New Token'));
+    fireEvent.change(screen.getByLabelText('Customer'), { target: { value: 'acme' } });
+    fireEvent.change(screen.getByLabelText('Site'), { target: { value: 'acme-hq' } });
+    await userEvent.click(screen.getByText('Create'));
+    expect(noopCreate).toHaveBeenCalledWith(expect.objectContaining({ organization_id: 'acme', site_id: 'acme-hq' }));
+    expect(noopFetch).toHaveBeenCalled();
+  });
+
   it('passes the typed-in label, max_uses, and expires_in_hours through to createEnrollmentToken', async () => {
     render(<AgentSetupPage />);
     await userEvent.click(screen.getByText('New Token'));
 
+    fireEvent.change(screen.getByLabelText('Customer'), { target: { value: 'acme' } });
     const labelInput = screen.getByLabelText('Label') as HTMLInputElement;
     await userEvent.type(labelInput, 'My Label');
 
@@ -200,6 +236,7 @@ describe('AgentSetupPage', () => {
 
     await userEvent.click(screen.getByText('Create'));
     expect(noopCreate).toHaveBeenCalledWith({
+      organization_id: 'acme',
       label: 'My Label',
       max_uses: 5,
       expires_in_hours: 48,
@@ -211,6 +248,7 @@ describe('AgentSetupPage', () => {
     await userEvent.click(screen.getByText('New Token'));
     expect(screen.getByLabelText('Label')).toBeInTheDocument();
 
+    fireEvent.change(screen.getByLabelText('Customer'), { target: { value: 'acme' } });
     await userEvent.click(screen.getByText('Create'));
     expect(screen.queryByLabelText('Label')).not.toBeInTheDocument();
     await userEvent.click(screen.getByText('New Token'));

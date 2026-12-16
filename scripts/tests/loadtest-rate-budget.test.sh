@@ -248,12 +248,6 @@ if grep -q 'PresentedAddress: presentedAddress(' "$HARNESS/credentials.go"; then
 else
   fail "an arriving machine presents its own address — otherwise a fleet enrols behind one allowance"
 fi
-if grep -q 'presented := presentedAddress(index)' "$HARNESS/fixture_build.go"; then
-  pass "filing a machine is charged to that same address"
-else
-  fail "filing a machine is charged to that same address"
-fi
-
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

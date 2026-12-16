@@ -4,21 +4,27 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/pem"
 	"errors"
 	"fmt"
-	"net"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/volchanskyi/opengate/server/internal/devicecert"
 	"github.com/volchanskyi/opengate/server/internal/updater"
+)
+
+// The answers to a token that names no customer, or a customer or site the tenant does not hold.
+const (
+	msgTokenNeedsCustomer = "an enrollment token names the customer its machines join"
+	msgTokenPlaceNotFound = "customer or site not found"
 )
 
 // CreateEnrollmentToken implements StrictServerInterface.
 func (s *Server) CreateEnrollmentToken(ctx context.Context, request CreateEnrollmentTokenRequestObject) (CreateEnrollmentTokenResponseObject, error) {
 	if resp, denied := denyIfNotAdmin(ctx, CreateEnrollmentToken403JSONResponse{Error: msgAdminRequired}); denied {
 		return resp, nil
+	}
+	if request.Body.OrganizationId == uuid.Nil {
+		return CreateEnrollmentToken400JSONResponse{Error: msgTokenNeedsCustomer}, nil
 	}
 
 	tokenBytes := make([]byte, 32)
@@ -41,16 +47,24 @@ func (s *Server) CreateEnrollmentToken(ctx context.Context, request CreateEnroll
 	}
 
 	et := &updater.EnrollmentToken{
-		ID:        uuid.New(),
-		Token:     tokenStr,
-		Label:     label,
-		CreatedBy: ContextUserID(ctx),
-		MaxUses:   maxUses,
-		UseCount:  0,
-		ExpiresAt: time.Now().UTC().Add(time.Duration(expiresInHours) * time.Hour),
+		ID:             uuid.New(),
+		Token:          tokenStr,
+		Label:          label,
+		CreatedBy:      ContextUserID(ctx),
+		OrganizationID: request.Body.OrganizationId,
+		MaxUses:        maxUses,
+		UseCount:       0,
+		ExpiresAt:      time.Now().UTC().Add(time.Duration(expiresInHours) * time.Hour),
+	}
+	if request.Body.SiteId != nil {
+		et.SiteID = *request.Body.SiteId
 	}
 
-	if err := s.enrollment.Create(ctx, et); err != nil {
+	err := s.enrollment.Create(ctx, et)
+	if errors.Is(err, updater.ErrPlacementNotFound) {
+		return CreateEnrollmentToken400JSONResponse{Error: msgTokenPlaceNotFound}, nil
+	}
+	if err != nil {
 		return nil, fmt.Errorf("create enrollment token: %w", err)
 	}
 
@@ -95,122 +109,25 @@ func (s *Server) DeleteEnrollmentToken(ctx context.Context, request DeleteEnroll
 	return DeleteEnrollmentToken204Response{}, nil
 }
 
-// Enroll implements StrictServerInterface on a public endpoint that needs no authentication.
-func (s *Server) Enroll(ctx context.Context, request EnrollRequestObject) (EnrollResponseObject, error) {
-	if s.cert == nil {
-		return nil, fmt.Errorf("cert provider not configured")
+// optionalUUID is nil for uuid.Nil, so an absent site leaves the field out of the answer.
+func optionalUUID(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
 	}
-
-	et, resp, err := s.validateEnrollmentToken(ctx, request.Token)
-	if err != nil {
-		return nil, err
-	}
-	if resp != nil {
-		return resp, nil
-	}
-
-	host, quicHost := s.deriveEnrollHosts(ctx)
-
-	result := Enroll200JSONResponse{
-		CaPem:        string(s.cert.CACertPEM()),
-		ServerAddr:   quicHost + ":9090",
-		ServerDomain: host,
-	}
-
-	if s.signing != nil {
-		key := s.signing.PublicKeyHex()
-		result.UpdateSigningKey = &key
-	}
-
-	// An empty csr_pem is the install script's probe: it validates the token without a use.
-	if request.Body != nil && request.Body.CsrPem != "" {
-		deviceID, certPEM, err := s.issueEnrolment(ctx, request.Body.CsrPem)
-		if errors.Is(err, devicecert.ErrInvalidRequest) {
-			s.logger.Warn("enrollment request refused", "error", err)
-			return Enroll400JSONResponse{Error: "invalid enrollment request"}, nil
-		}
-		if err != nil {
-			return nil, fmt.Errorf("issue enrollment certificate: %w", err)
-		}
-		result.CertPem = &certPEM
-		result.DeviceId = &deviceID
-
-		if err := s.enrollment.IncrementUseCount(ctx, et.ID); err != nil {
-			return nil, fmt.Errorf("increment token use count: %w", err)
-		}
-	}
-
-	return result, nil
-}
-
-// validateEnrollmentToken fetches the token and checks expiry/usage limits.
-// Returns (token, nil, nil) on success, or (nil, response, nil) for client errors.
-func (s *Server) validateEnrollmentToken(ctx context.Context, token string) (*updater.EnrollmentToken, EnrollResponseObject, error) {
-	et, err := s.enrollment.GetByToken(ctx, token)
-	if err != nil {
-		if errors.Is(err, updater.ErrNotFound) {
-			return nil, Enroll404JSONResponse{Error: "invalid enrollment token"}, nil
-		}
-		return nil, nil, fmt.Errorf("get enrollment token: %w", err)
-	}
-
-	if time.Now().UTC().After(et.ExpiresAt) {
-		return nil, Enroll410JSONResponse{Error: "enrollment token expired"}, nil
-	}
-
-	if et.MaxUses > 0 && et.UseCount >= et.MaxUses {
-		return nil, Enroll410JSONResponse{Error: "enrollment token exhausted"}, nil
-	}
-
-	return et, nil, nil
-}
-
-// deriveEnrollHosts extracts the hostname and QUIC address from the request context.
-func (s *Server) deriveEnrollHosts(ctx context.Context) (host, quicHost string) {
-	httpReq := httpRequestFromContext(ctx)
-	host = httpReq.Host
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-
-	quicHost = host
-	if s.quicHost != "" {
-		quicHost = s.quicHost
-	}
-	return host, quicHost
-}
-
-// issueEnrolment decodes a PEM certificate request and has it signed under a device number the
-// server chooses, returning that number and the certificate as PEM.
-func (s *Server) issueEnrolment(ctx context.Context, csrPEM string) (uuid.UUID, string, error) {
-	block, _ := pem.Decode([]byte(csrPEM))
-	if block == nil || block.Type != "CERTIFICATE REQUEST" {
-		return uuid.Nil, "", fmt.Errorf("%w: not a PEM certificate request", devicecert.ErrInvalidRequest)
-	}
-	deviceID, certDER, err := s.cert.Enroll(ctx, block.Bytes)
-	if err != nil {
-		return uuid.Nil, "", err
-	}
-	return deviceID, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER})), nil
-}
-
-// GetServerCA implements StrictServerInterface.
-func (s *Server) GetServerCA(ctx context.Context, _ GetServerCARequestObject) (GetServerCAResponseObject, error) {
-	if s.cert == nil {
-		return nil, fmt.Errorf("cert provider not configured")
-	}
-	return GetServerCA200JSONResponse{Pem: string(s.cert.CACertPEM())}, nil
+	return &id
 }
 
 func enrollmentTokenToAPI(t *updater.EnrollmentToken) EnrollmentToken {
 	return EnrollmentToken{
-		Id:        t.ID,
-		Token:     t.Token,
-		Label:     t.Label,
-		CreatedBy: t.CreatedBy,
-		MaxUses:   t.MaxUses,
-		UseCount:  t.UseCount,
-		ExpiresAt: t.ExpiresAt,
-		CreatedAt: t.CreatedAt,
+		Id:             t.ID,
+		Token:          t.Token,
+		Label:          t.Label,
+		CreatedBy:      t.CreatedBy,
+		OrganizationId: t.OrganizationID,
+		SiteId:         optionalUUID(t.SiteID),
+		MaxUses:        t.MaxUses,
+		UseCount:       t.UseCount,
+		ExpiresAt:      t.ExpiresAt,
+		CreatedAt:      t.CreatedAt,
 	}
 }

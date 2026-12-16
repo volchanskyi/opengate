@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { useUpdateStore } from '../devices';
 import { useToastStore } from '../../lib/feedback/toast-store';
 import { isTokenExpired, isTokenExhausted } from '../../lib/token-status';
+import { TokenPlacePicker } from '../../components/TokenPlace';
+import { tokenPlaceFields, tokenPlaceName } from '../../lib/token-place';
+import { useOrganizationStore } from '../organizations';
 import { fireAndForget } from '../../lib/fire-and-forget';
 
 function TokenStatusBadge({ expiresAt, maxUses, useCount }: { readonly expiresAt: string; readonly maxUses: number; readonly useCount: number }) {
@@ -22,10 +25,16 @@ export function AgentUpdates() {
   const createEnrollmentToken = useUpdateStore((s) => s.createEnrollmentToken);
   const deleteEnrollmentToken = useUpdateStore((s) => s.deleteEnrollmentToken);
   const cleanupInactiveTokens = useUpdateStore((s) => s.cleanupInactiveTokens);
+  const tokenSites = useUpdateStore((s) => s.tokenSites);
+  const fetchTokenSites = useUpdateStore((s) => s.fetchTokenSites);
+  const customers = useOrganizationStore((s) => s.organizations);
+  const fetchOrganizations = useOrganizationStore((s) => s.fetchOrganizations);
   const addToast = useToastStore((s) => s.addToast);
 
   const [showTokenForm, setShowTokenForm] = useState(false);
   const [tokenForm, setTokenForm] = useState({ label: '', max_uses: 0, expires_in_hours: 24 });
+  const [tokenCustomer, setTokenCustomer] = useState('');
+  const [tokenSite, setTokenSite] = useState('');
   const [revealedTokens, setRevealedTokens] = useState<Set<string>>(new Set());
   const [confirmCleanup, setConfirmCleanup] = useState(false);
   const [cleaningUp, setCleaningUp] = useState(false);
@@ -36,7 +45,9 @@ export function AgentUpdates() {
 
   useEffect(() => {
     fireAndForget(fetchEnrollmentTokens());
-  }, [fetchEnrollmentTokens]);
+    fireAndForget(fetchOrganizations());
+    fireAndForget(fetchTokenSites());
+  }, [fetchEnrollmentTokens, fetchOrganizations, fetchTokenSites]);
 
   let cleanupButtonLabel = `Cleanup Tokens (${inactiveCount})`;
   if (cleaningUp) cleanupButtonLabel = 'Cleaning...';
@@ -57,7 +68,7 @@ export function AgentUpdates() {
 
   const handleCreateToken = async (e: React.SyntheticEvent) => {
     e.preventDefault();
-    await createEnrollmentToken(tokenForm);
+    await createEnrollmentToken({ ...tokenPlaceFields(tokenCustomer, tokenSite), ...tokenForm });
     setTokenForm({ label: '', max_uses: 0, expires_in_hours: 24 });
     setShowTokenForm(false);
   };
@@ -115,6 +126,13 @@ export function AgentUpdates() {
 
         {showTokenForm && (
           <form onSubmit={(e) => { fireAndForget(handleCreateToken(e)); }} className="bg-gray-800 border border-gray-700 rounded-lg p-4 mb-4 space-y-3">
+            <TokenPlacePicker
+              customers={customers}
+              sites={tokenSites}
+              customerId={tokenCustomer}
+              siteId={tokenSite}
+              onChange={(customerId, siteId) => { setTokenCustomer(customerId); setTokenSite(siteId); }}
+            />
             <div>
               <label htmlFor="token-label" className="block text-sm text-gray-400 mb-1">Label</label>
               <input
@@ -150,7 +168,11 @@ export function AgentUpdates() {
                 />
               </div>
             </div>
-            <button type="submit" className="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-sm">
+            <button
+              type="submit"
+              disabled={tokenCustomer === ''}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm"
+            >
               Create
             </button>
           </form>
@@ -163,6 +185,7 @@ export function AgentUpdates() {
             <thead>
               <tr className="border-b border-gray-700 text-left text-gray-400">
                 <th className="pb-2">Label</th>
+                <th className="pb-2">Places in</th>
                 <th className="pb-2">Status</th>
                 <th className="pb-2">Token</th>
                 <th className="pb-2">Uses</th>
@@ -174,6 +197,7 @@ export function AgentUpdates() {
               {enrollmentTokens.map((t) => (
                 <tr key={t.id} className="border-b border-gray-800">
                   <td className="py-2">{t.label || '\u2014'}</td>
+                  <td className="py-2">{tokenPlaceName(t, customers, tokenSites)}</td>
                   <td className="py-2">
                     <TokenStatusBadge expiresAt={t.expires_at} maxUses={t.max_uses} useCount={t.use_count} />
                   </td>

@@ -36,9 +36,6 @@ type runBundleInputs struct {
 	// FixtureWeight is what the fleet cost on disk, where a run weighed it.
 	FixtureWeight *FixtureWeight
 
-	// Filer is the estate's filing, where the run had a fleet to file.
-	Filer *estateFiler
-
 	// Phases are the profile's segments as they ran; empty is a run that offered everything at once.
 	Phases []PhaseResult
 
@@ -256,11 +253,6 @@ func fixtureCounts(in runBundleInputs, enrolled int) FixtureCounts {
 	if in.FixtureWeight != nil {
 		counts.DatabaseBytes = in.FixtureWeight.DatabaseBytes
 		counts.TelemetrySeries = in.FixtureWeight.Counts.TelemetrySeries
-	}
-	if in.Filer != nil {
-		filed, refused := in.Filer.counts()
-		counts.FiledDevices = &filed
-		counts.FilingRefusals = &refused
 	}
 	return counts
 }

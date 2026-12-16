@@ -48,18 +48,20 @@ func (r *PostgresInventoryRepository) Replace(ctx context.Context, deviceID uuid
 		ts = time.Now()
 	}
 	ts = ts.UTC()
-	conn, err := r.db.Conn(ctx)
-	if err != nil {
-		return fmt.Errorf("take an inventory connection: %w", err)
-	}
-	defer conn.Close()
-	return conn.Raw(func(driverConn any) error {
-		pgxConn, ok := driverConn.(*stdlib.Conn)
-		if !ok {
-			return fmt.Errorf("inventory store: a %T connection holds no COPY", driverConn)
+	return dbtx.Within(ctx, r.db, func() error {
+		conn, err := r.db.Conn(ctx)
+		if err != nil {
+			return fmt.Errorf("take an inventory connection: %w", err)
 		}
-		return pgx.BeginFunc(ctx, pgxConn.Conn(), func(tx pgx.Tx) error {
-			return loadInventory(ctx, tx, tenant, deviceID, ts, components)
+		defer conn.Close()
+		return conn.Raw(func(driverConn any) error {
+			pgxConn, ok := driverConn.(*stdlib.Conn)
+			if !ok {
+				return fmt.Errorf("inventory store: a %T connection holds no COPY", driverConn)
+			}
+			return pgx.BeginFunc(ctx, pgxConn.Conn(), func(tx pgx.Tx) error {
+				return loadInventory(ctx, tx, tenant, deviceID, ts, components)
+			})
 		})
 	})
 }

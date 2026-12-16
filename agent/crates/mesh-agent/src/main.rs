@@ -188,11 +188,23 @@ async fn run(args: Args) -> Result<()> {
     let endpoint = quinn::Endpoint::client("0.0.0.0:0".parse::<SocketAddr>()?)?;
     // The stop request is heard from readiness on, so one arriving while background work starts
     // ends the agent cleanly.
-    let sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     service.notify_ready();
     info!("agent ready, connecting to server");
 
-    let background = spawn_background(&args.data_dir);
+    let data_dir = args.data_dir.clone();
+    let stopped = async {
+        sigterm.recv().await;
+    };
+    let shared_sink =
+        match open_store_unless_stopped(move || open_local_store(&data_dir), stopped).await {
+            Opening::Opened(sink) => sink,
+            Opening::Stopped => {
+                info!(tasks = 0, "background tasks stopped");
+                return Ok(());
+            }
+        };
+    let background = spawn_background(&args.data_dir, shared_sink);
     let Background {
         telemetry,
         discovery,
@@ -307,20 +319,48 @@ struct Background {
     tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
-/// Starts the sampler, discovery, event watch and retro scans over the local store.
-fn spawn_background(data_dir: &Path) -> Background {
-    // The local store holds min/max/last and 1 s raw, which central keeps only as averages; the
-    // backfill coordinator shares it, and sampling continues without persistence if it cannot open.
-    let shared_sink: Option<edge_sentinel::SharedSink> = {
-        let path = data_dir.join("edge-tsdb");
-        info!(path = %path.display(), cap_mb = EDGE_STORE_CAP_MB, "edge-sentinel local store");
-        let cfg = edge_sentinel::StoreConfig {
-            path,
-            cap_bytes: EDGE_STORE_CAP_MB.saturating_mul(1024 * 1024),
-        };
-        edge_sentinel::open_sink(&cfg).map(|s| Arc::new(std::sync::Mutex::new(s)))
-    };
+/// How the wait for the local store ended.
+enum Opening<S> {
+    /// The open finished first: the store, or none when it could not open.
+    Opened(Option<S>),
+    /// The stop request came first, and the open is left to the runtime's exit.
+    Stopped,
+}
 
+/// Opens the local store on a worker thread and waits on the open and the stop request at once.
+/// The open waits for the disk to confirm its writes, which a busy disk holds for seconds.
+async fn open_store_unless_stopped<S: Send + 'static>(
+    open: impl FnOnce() -> Option<S> + Send + 'static,
+    stopped: impl std::future::Future<Output = ()>,
+) -> Opening<S> {
+    let opening = tokio::task::spawn_blocking(open);
+    tokio::select! {
+        biased;
+        () = stopped => Opening::Stopped,
+        opened = opening => match opened {
+            Ok(store) => Opening::Opened(store),
+            Err(e) => {
+                warn!(error = %e, "the local store's open ended abnormally");
+                Opening::Opened(None)
+            }
+        },
+    }
+}
+
+/// The local store holds min/max/last and 1 s raw, which central keeps only as averages; the
+/// backfill coordinator shares it, and sampling continues without persistence if it cannot open.
+fn open_local_store(data_dir: &Path) -> Option<edge_sentinel::SharedSink> {
+    let path = data_dir.join("edge-tsdb");
+    info!(path = %path.display(), cap_mb = EDGE_STORE_CAP_MB, "edge-sentinel local store");
+    let cfg = edge_sentinel::StoreConfig {
+        path,
+        cap_bytes: EDGE_STORE_CAP_MB.saturating_mul(1024 * 1024),
+    };
+    edge_sentinel::open_sink(&cfg).map(|s| Arc::new(std::sync::Mutex::new(s)))
+}
+
+/// Starts the sampler, discovery, event watch and retro scans over the local store.
+fn spawn_background(data_dir: &Path, shared_sink: Option<edge_sentinel::SharedSink>) -> Background {
     // Collectors hold clones of this gate and pause while it reads maintenance; the control
     // channel stays live.
     let maintenance = mesh_agent_core::maintenance::MaintenanceGate::new();
@@ -847,5 +887,38 @@ mod tests {
         );
         let back: Vec<_> = sink.drain().into_iter().map(|a| a.rule_id).collect();
         assert_eq!(back, vec!["disk-critical", "cpu-saturated"]);
+    }
+
+    #[tokio::test]
+    async fn a_stop_while_the_store_opens_ends_the_wait_at_once() {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let started = std::time::Instant::now();
+
+        let opening = open_store_unless_stopped(
+            move || match held.recv_timeout(std::time::Duration::from_secs(10)) {
+                Ok(()) | Err(_) => Some("store"),
+            },
+            std::future::ready(()),
+        )
+        .await;
+
+        assert!(
+            matches!(opening, Opening::Stopped),
+            "the stop wins over the open"
+        );
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "the wait ended in {:?}",
+            started.elapsed()
+        );
+        drop(release);
+    }
+
+    #[tokio::test]
+    async fn a_store_that_opens_first_is_handed_back() {
+        let opening =
+            open_store_unless_stopped(|| Some("store"), std::future::pending::<()>()).await;
+
+        assert!(matches!(opening, Opening::Opened(Some("store"))));
     }
 }

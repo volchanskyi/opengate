@@ -620,9 +620,14 @@ profile's limits on its own page.
 
 Every machine enrols through the server, because the server admits only
 certificates it issued ([ADR-128](../adr/ADR-128-machine-identity-lifecycle.md)):
-the harness keeps its own private keys and sends signing requests, spending a
-token minted for the run and deleted after it, and takes each machine's number
-from the certificate the server returns. A machine whose first dial never
+the harness keeps its own private keys and sends signing requests, and takes each
+machine's number from the certificate the server returns. The fixture mints one
+token for each site, naming its customer and the site, and one naming the
+customer alone for a customer with no site; each machine spends the token of the
+site its position picks, so it lands there at its first sign-in, as a rollout
+from a site's install command does, and the run sends no request to file it
+([`fixture_build.go`](../../server/tests/loadtest/fixture_build.go)). The tokens
+are deleted after the run. A machine whose first dial never
 arrived dials once more, as a real agent retries, and the bundle reports the
 retries; only a dial that fails again counts against the run's error limit.
 
@@ -695,9 +700,9 @@ carries. It reads, in order:
   store replaces it.
 - **The fleet** ([`catch-up.yaml`](../../load/profiles/catch-up.yaml)) — a fresh
   store; every machine installed before the walk, a few at a time
-  (`-enrol-first`): enrolled, connected once so the server writes its row, and
-  filed, so the walk's dial is a return with the certificate it holds, as an
-  installed agent's is; then the harness's machines returning all at once, as
+  (`-enrol-first`): enrolled with its site's token and connected once, so the
+  server writes its row in that site and the walk's dial is a return with the
+  certificate it holds, as an installed agent's is; then the harness's machines returning all at once, as
   after a release restarts the server, with an hour's gap each
   (`-backfill-gap`) and sending a live window each minute (`-live-every`), each
   at the second of the minute its machine id names, while they drain, with the

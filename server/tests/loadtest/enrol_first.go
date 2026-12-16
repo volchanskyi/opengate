@@ -34,10 +34,10 @@ func firstLifeOf(credentials agentCredentials, addr string) installFunc {
 	}
 }
 
-// enrolFirst installs and files every planned machine before the clock starts, inFlight at a
-// time; a machine whose install failed is enrolled and filed again when it dials.
+// enrolFirst installs every planned machine before the clock starts, inFlight at a time, each in
+// the site its token names; a machine whose install failed is enrolled again when it dials.
 func enrolFirst(ctx context.Context, plan []tenantAgent, install installFunc,
-	filer *estateFiler, inFlight int,
+	ready *estateReady, inFlight int,
 ) enrolFirstCount {
 	began := time.Now()
 	machines := make(chan tenantAgent)
@@ -48,7 +48,7 @@ func enrolFirst(ctx context.Context, plan []tenantAgent, install installFunc,
 	for range max(inFlight, 1) {
 		wg.Go(func() {
 			for machine := range machines {
-				tally.note(installOne(ctx, machine, install, filer))
+				tally.note(installOne(ctx, machine, install, ready))
 			}
 		})
 	}
@@ -57,11 +57,10 @@ func enrolFirst(ctx context.Context, plan []tenantAgent, install installFunc,
 	return tally.total(time.Since(began))
 }
 
-// installOne installs one machine and files it while its first connection is open, the filing
-// waiting for the row the registration writes.
-func installOne(ctx context.Context, machine tenantAgent, install installFunc, filer *estateFiler) error {
+// installOne installs one machine and counts it towards the estate once its registration is in.
+func installOne(ctx context.Context, machine tenantAgent, install installFunc, ready *estateReady) error {
 	return install(ctx, machine, func() {
-		if filer.file(ctx, machine) {
+		if ready.arrive(machine) {
 			fmt.Println(estateFiledAnnouncement)
 		}
 	})

@@ -49,6 +49,9 @@ type BuiltCustomer struct {
 	Name    string   `json:"name"`
 	SiteIDs []string `json:"site_ids"`
 	Devices int      `json:"devices"`
+	// Tokens are the enrolment tokens placing machines in each site, in SiteIDs order, or the one
+	// placing them under the customer alone when it has no site.
+	Tokens []string `json:"-"`
 }
 
 // BuiltFixture is a plan that now exists.
@@ -60,8 +63,13 @@ type BuiltFixture struct {
 	Sites     int             `json:"sites"`
 	// PlannedDevices is how many machines the fleet is to hold; they arrive by enrolling.
 	PlannedDevices int `json:"planned_devices"`
-	// EnrollmentToken is the short-lived credential those machines spend.
-	EnrollmentToken string `json:"-"`
+}
+
+// TokenFor is the token the machine at index of an estate of total enrols with: its customer
+// follows the declared proportions, and its site spreads a customer's machines over its sites.
+func (b BuiltFixture) TokenFor(index, total int) string {
+	tokens := b.Customers[b.customerFor(index, total)].Tokens
+	return tokens[index%len(tokens)]
 }
 
 // Counts is this fixture in the shape a bundle records it; its device count is the planned one.
@@ -135,6 +143,9 @@ func (c *FixtureClient) BuildFixture(plan FixturePlan) (BuiltFixture, error) {
 		if err != nil {
 			return BuiltFixture{}, err
 		}
+		if created.Tokens, err = c.mintPlaceTokens(plan, created); err != nil {
+			return BuiltFixture{}, err
+		}
 		built.Customers = append(built.Customers, created)
 		built.Sites += len(created.SiteIDs)
 	}
@@ -145,12 +156,6 @@ func (c *FixtureClient) BuildFixture(plan FixturePlan) (BuiltFixture, error) {
 		}
 		built.Users = append(built.Users, user.Email)
 	}
-
-	token, err := c.mintEnrollmentToken(plan)
-	if err != nil {
-		return BuiltFixture{}, err
-	}
-	built.EnrollmentToken = token
 
 	return built, nil
 }
@@ -197,16 +202,39 @@ func (c *FixtureClient) registerMember(email string) error {
 	return nil
 }
 
-// mintEnrollmentToken issues the credential the fleet enrols with, which the run deletes.
-func (c *FixtureClient) mintEnrollmentToken(plan FixturePlan) (string, error) {
+// mintPlaceTokens issues one token for each of the customer's sites, or one for the customer alone
+// when it has none, so each machine lands in its place at its first sign-in.
+func (c *FixtureClient) mintPlaceTokens(plan FixturePlan, customer BuiltCustomer) ([]string, error) {
+	if len(customer.SiteIDs) == 0 {
+		token, err := c.mintEnrollmentToken(plan, customer.ID, "")
+		return []string{token}, err
+	}
+	tokens := make([]string, 0, len(customer.SiteIDs))
+	for _, site := range customer.SiteIDs {
+		token, err := c.mintEnrollmentToken(plan, customer.ID, site)
+		if err != nil {
+			return nil, err
+		}
+		tokens = append(tokens, token)
+	}
+	return tokens, nil
+}
+
+// mintEnrollmentToken issues a credential placing its machines in customer, and in site unless it
+// is empty; the cleanup deletes it by its label's marker.
+func (c *FixtureClient) mintEnrollmentToken(plan FixturePlan, customer, site string) (string, error) {
 	var reply struct {
 		Token string `json:"token"`
 	}
 	body := map[string]any{
-		"label": fmt.Sprintf("%s-fixture-%d", loadTestMarker, plan.Seed),
+		"label":           fmt.Sprintf("%s-fixture-%d", loadTestMarker, plan.Seed),
+		"organization_id": customer,
 		// Zero uses are unlimited.
 		"max_uses":         0,
 		"expires_in_hours": enrollmentTokenHours(c.runFor),
+	}
+	if site != "" {
+		body["site_id"] = site
 	}
 	if err := c.call(http.MethodPost, "/api/v1/enrollment-tokens", body, http.StatusCreated, &reply); err != nil {
 		return "", fmt.Errorf("mint enrollment token: %w", err)
@@ -228,83 +256,31 @@ func enrollmentTokenHours(runFor time.Duration) int {
 	return hours
 }
 
-// FileDevices files each machine under a customer and into one of its sites, in the
-// proportions the plan declared.
-func (c *FixtureClient) FileDevices(built BuiltFixture, deviceIDs []string) error {
-	for i, deviceID := range deviceIDs {
-		if err := c.FileDevice(built, i, len(deviceIDs), deviceID); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// FileDevice files one machine at its index in an estate of total, under a customer
-// and into one of that customer's sites.
-func (c *FixtureClient) FileDevice(built BuiltFixture, index, total int, deviceID string) error {
-	if len(built.Customers) == 0 {
-		return errors.New("file machines: the fixture has no customers to file them under")
-	}
-
-	// Filing presents the machine's own address, so it spends that address's arrival allowance.
-	presented := presentedAddress(index)
-
-	customer := built.Customers[c.customerFor(built, index, total)]
-	path := fmt.Sprintf("/api/v1/devices/%s/organization", deviceID)
-	body := map[string]string{"organization_id": customer.ID}
-	// Both halves wait for the machine's row, which the register frame writes.
-	if err := waitForTheRow(func() error {
-		return c.callAs(presented, http.MethodPut, path, body, http.StatusOK, nil)
-	}); err != nil {
-		return fmt.Errorf("file machine %s under %s: %w", deviceID, customer.Name, err)
-	}
-
-	// A customer with no site keeps the machine under the customer alone.
-	if len(customer.SiteIDs) == 0 {
-		return nil
-	}
-
-	// The machine's index picks the site, spreading a customer's machines over all its sites.
-	site := customer.SiteIDs[index%len(customer.SiteIDs)]
-	if err := waitForTheRow(func() error {
-		return c.callAs(presented, http.MethodPatch, "/api/v1/devices/"+deviceID,
-			map[string]string{"site_id": site}, http.StatusOK, nil)
-	}); err != nil {
-		return fmt.Errorf("file machine %s into a building of %s: %w", deviceID, customer.Name, err)
-	}
-	return nil
-}
-
 // customerFor picks the customer holding the machine at this position, in the declared proportions.
-func (c *FixtureClient) customerFor(built BuiltFixture, index, total int) int {
+func (b BuiltFixture) customerFor(index, total int) int {
 	planned := 0
-	for _, customer := range built.Customers {
+	for _, customer := range b.Customers {
 		planned += customer.Devices
 	}
 	if planned <= 0 || total <= 0 {
-		return index % len(built.Customers)
+		return index % len(b.Customers)
 	}
 
 	// The position is scaled to the machines that arrived, so a short fleet keeps its shape.
 	position := index * planned / total
 	running := 0
-	for i, customer := range built.Customers {
+	for i, customer := range b.Customers {
 		running += customer.Devices
 		if position < running {
 			return i
 		}
 	}
-	return len(built.Customers) - 1
+	return len(b.Customers) - 1
 }
 
-// call makes one request and decodes its reply, failing on any status other than wantStatus.
+// call makes one request as the administrator and decodes its reply, failing on any status other
+// than wantStatus.
 func (c *FixtureClient) call(method, path string, body any, wantStatus int, out any) error {
-	return c.callAs("", method, path, body, wantStatus, out)
-}
-
-// callAs is call, presenting an address; the administrator calls present none and the
-// per-machine calls present the machine's own.
-func (c *FixtureClient) callAs(presented, method, path string, body any, wantStatus int, out any) error {
 	var payload []byte
 	if body != nil {
 		var err error
@@ -321,7 +297,6 @@ func (c *FixtureClient) callAs(presented, method, path string, body any, wantSta
 		return fmt.Errorf("build request: %w", err)
 	}
 	request.Header.Set("Content-Type", "application/json")
-	presentAddress(request, presented)
 	if c.token != "" {
 		request.Header.Set("Authorization", "Bearer "+c.token)
 	}

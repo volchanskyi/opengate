@@ -22,6 +22,8 @@ var capabilityOutcomes = map[string][]string{
 	"Agent-Deployment.md": {
 		"TestAMachineEnrolsWithATokenAndAppearsOnline",
 		"TestAnEnrolmentTokenUsedTwiceGivesTwoDistinctMachines",
+		"TestATokensUseCountIsTheMachinesThatEnrolledWithIt",
+		"TestAMachineEnrolledWithASiteTokenAppearsInThatSite",
 		"TestAnExhaustedEnrolmentTokenIsRefused",
 		"TestAnUnknownEnrolmentTokenIsRefused",
 		"TestEnrolmentGivesEveryMachineANumberOfTheServersChoosing",

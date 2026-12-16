@@ -21,12 +21,12 @@ const defaultIndex = "idx_organizations_one_default"
 // Each statement is one fixed literal that repeats the row-level-security tenant clause, so a
 // mistake in either one alone still cannot reach another tenant's row.
 const (
-	getByIDQuery = `SELECT id, name, archived_at, created_at, updated_at FROM organizations
+	getByIDQuery = `SELECT id, name, is_default, archived_at, created_at, updated_at FROM organizations
 			 WHERE tenant_id = current_setting('app.current_tenant')::uuid AND id = $1`
 
-	listActiveQuery = `SELECT id, name, archived_at, created_at, updated_at FROM organizations
+	listActiveQuery = `SELECT id, name, is_default, archived_at, created_at, updated_at FROM organizations
 			 WHERE tenant_id = current_setting('app.current_tenant')::uuid AND archived_at IS NULL ORDER BY name`
-	listAllQuery = `SELECT id, name, archived_at, created_at, updated_at FROM organizations
+	listAllQuery = `SELECT id, name, is_default, archived_at, created_at, updated_at FROM organizations
 			 WHERE tenant_id = current_setting('app.current_tenant')::uuid ORDER BY name`
 
 	renameQuery = `UPDATE organizations SET name = $2, updated_at = NOW()
@@ -84,8 +84,8 @@ func (p *PostgresOrganizations) insert(ctx context.Context, tenantID uuid.UUID, 
 			 VALUES ($1, $2, $3,
 			         NOT EXISTS (SELECT 1 FROM organizations WHERE tenant_id = $2 AND is_default),
 			         NOW(), NOW())
-			 RETURNING created_at, updated_at`,
-			org.ID, tenantID, org.Name).Scan(&org.CreatedAt, &org.UpdatedAt)
+			 RETURNING is_default, created_at, updated_at`,
+			org.ID, tenantID, org.Name).Scan(&org.IsDefault, &org.CreatedAt, &org.UpdatedAt)
 		if isUniqueViolation(err) && !violates(err, defaultIndex) {
 			return ErrNameTaken
 		}
@@ -222,7 +222,7 @@ func (p *PostgresOrganizations) EnsureDefault(ctx context.Context) (ID, error) {
 
 func scanOrganization(sc interface{ Scan(...any) error }, org *Organization) error {
 	var archivedAt sql.NullTime
-	if err := sc.Scan(&org.ID, &org.Name, &archivedAt, &org.CreatedAt, &org.UpdatedAt); err != nil {
+	if err := sc.Scan(&org.ID, &org.Name, &org.IsDefault, &archivedAt, &org.CreatedAt, &org.UpdatedAt); err != nil {
 		return err
 	}
 	if archivedAt.Valid {

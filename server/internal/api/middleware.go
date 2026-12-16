@@ -93,7 +93,7 @@ func AuthMiddleware(jwtCfg *auth.JWTConfig) func(http.Handler) http.Handler {
 			}
 
 			ctx := context.WithValue(r.Context(), claimsKey, claims)
-			ctx = dbtx.WithTenant(ctx, claims.TenantID, claims.IsAdmin)
+			ctx = dbtx.WithConsole(dbtx.WithTenant(ctx, claims.TenantID, claims.IsAdmin))
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

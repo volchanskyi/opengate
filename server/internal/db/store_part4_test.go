@@ -150,6 +150,9 @@ func forwardMigrationSteps() []rehearsalStep {
 			before: seedEarliestCustomer,
 			verify: assertDefaultCustomerMarked},
 		{note: "024 left rollout stages to an administrator", verify: assertRolloutClockDropped},
+		{note: "025 made each enrolment a row of its own",
+			before: seedSpentToken,
+			verify: assertEnrolmentUsesCarried},
 	}
 }
 
@@ -178,6 +181,7 @@ func assertHeadSchema(t *testing.T, ctx context.Context, db *sql.DB) {
 	assertConsoleSessions(t, ctx, db)
 	assertOneDefaultPerTenant(t, ctx, db)
 	assertRolloutClockDropped(t, ctx, db)
+	assertEnrolmentUsesTable(t, ctx, db)
 }
 
 // rollBackAndVerify walks the migrations down one step at a time, newest migration first.
@@ -187,6 +191,7 @@ func rollBackAndVerify(t *testing.T, ctx context.Context, dbURL string, db *sql.
 		note   string
 		verify func(*testing.T, context.Context, *sql.DB)
 	}{
+		{"025 put each token's use count back from its rows", assertEnrolmentUsesDownReversal},
 		{"024 restored the rollout's stage clock", assertRolloutClockRestored},
 		{"023 removed the default-customer mark", assertDefaultCustomerDownReversal},
 		{"022 removed console sessions", assertConsoleSessionsDownReversal},
