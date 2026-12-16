@@ -55,9 +55,9 @@ func TestTheDeviceListAsksForNoSiteOrRefusesBoth(t *testing.T) {
 
 	w := doRequest(e.srv, http.MethodGet, "/api/v1/devices?without_site=true", e.token, nil)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	var listed []Device
+	var listed DevicePage
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listed))
-	assert.Empty(t, listed, "the one seeded device is filed under a site")
+	assert.Empty(t, listed.Items, "the one seeded device is filed under a site")
 
 	w = doRequest(e.srv, http.MethodGet, "/api/v1/devices?without_site=true&site_id="+e.site.String(), e.token, nil)
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())

@@ -37,7 +37,7 @@ export async function enrolledMachine(
   while (Date.now() < deadline) {
     const resp = await request.get("/api/v1/devices", { headers });
     if (resp.ok()) {
-      const machines: EnrolledMachine[] = await resp.json();
+      const machines = ((await resp.json()) as { items: EnrolledMachine[] }).items;
       lastSeen =
         machines.map((m) => `${m.hostname}=${m.status}`).join(", ") ||
         "an empty fleet";

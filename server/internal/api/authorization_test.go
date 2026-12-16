@@ -39,17 +39,17 @@ func TestDeviceFleetReadsAreTenantWide(t *testing.T) {
 		t.Run("list devices "+name, func(t *testing.T) {
 			w := doRequest(srv, http.MethodGet, testPathDevices, token, nil)
 			require.Equal(t, http.StatusOK, w.Code)
-			var devices []Device
+			var devices DevicePage
 			require.NoError(t, json.NewDecoder(w.Body).Decode(&devices))
-			assert.Len(t, devices, 1)
+			assert.Len(t, devices.Items, 1)
 		})
 
 		t.Run("list devices by site "+name, func(t *testing.T) {
 			w := doRequest(srv, http.MethodGet, testPathDevices+"?site_id="+site.ID.String(), token, nil)
 			require.Equal(t, http.StatusOK, w.Code)
-			var devices []Device
+			var devices DevicePage
 			require.NoError(t, json.NewDecoder(w.Body).Decode(&devices))
-			assert.Len(t, devices, 1)
+			assert.Len(t, devices.Items, 1)
 		})
 	}
 }
@@ -143,8 +143,8 @@ func TestDeviceReadsRejectOtherTenants(t *testing.T) {
 	t.Run("list devices other tenant is empty", func(t *testing.T) {
 		w := doRequest(srv, http.MethodGet, testPathDevices, outsiderToken, nil)
 		require.Equal(t, http.StatusOK, w.Code)
-		var devices []Device
+		var devices DevicePage
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&devices))
-		assert.Empty(t, devices)
+		assert.Empty(t, devices.Items)
 	})
 }

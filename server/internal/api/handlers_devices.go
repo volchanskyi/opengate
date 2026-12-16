@@ -8,9 +8,13 @@ import (
 )
 
 // ListDevices implements StrictServerInterface; the repository's tenant predicate is the gate
-// and a customer or site parameter only filters within the tenant.
+// and every parameter only narrows within the tenant.
 func (s *Server) ListDevices(ctx context.Context, request ListDevicesRequestObject) (ListDevicesResponseObject, error) {
-	devices, err := s.devices.List(ctx, deviceFilterFromParams(request.Params))
+	filter, err := s.deviceFilterFromParams(ctx, request.Params)
+	if err != nil {
+		return ListDevices400JSONResponse{Error: err.Error()}, nil
+	}
+	page, err := s.devices.List(ctx, filter)
 	if errors.Is(err, device.ErrSiteFilterContradicts) {
 		return ListDevices400JSONResponse{Error: err.Error()}, nil
 	}
@@ -18,23 +22,9 @@ func (s *Server) ListDevices(ctx context.Context, request ListDevicesRequestObje
 		return nil, err
 	}
 
-	apiDevices := devicesToAPI(devices)
-	s.enrichAnomalyRates(ctx, apiDevices)
-	return ListDevices200JSONResponse(apiDevices), nil
-}
-
-// deviceFilterFromParams turns the optional query parameters into the repository
-// filter. An absent parameter leaves that field zero, which does not narrow.
-func deviceFilterFromParams(params ListDevicesParams) device.Filter {
-	var filter device.Filter
-	if params.SiteId != nil {
-		filter.SiteID = *params.SiteId
-	}
-	if params.OrganizationId != nil {
-		filter.OrganizationID = *params.OrganizationId
-	}
-	filter.WithoutSite = deref(params.WithoutSite)
-	return filter
+	items := devicesToAPI(page.Devices)
+	s.enrichAnomalyRates(ctx, items)
+	return ListDevices200JSONResponse(devicePageToAPI(page, items)), nil
 }
 
 // MoveDeviceOrganization implements StrictServerInterface; reassigning a customer changes

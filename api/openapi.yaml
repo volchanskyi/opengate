@@ -1233,6 +1233,30 @@ components:
             because an offset over a queue that is being written to skips rows
             silently.
 
+    DevicePage:
+      type: object
+      description: One page of the device list, and where the next one starts.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Device"
+        next_cursor:
+          type: string
+          description: >-
+            Pass as `cursor` to read on. Absent when the page reached the end of the
+            list. The list is paged by position, so a device that signs in between two
+            reads neither repeats nor skips another.
+        total:
+          type: integer
+          description: The devices every parameter matches. A first page alone carries it.
+        scope_total:
+          type: integer
+          description: >-
+            The devices in the picked customer and site, before q, status, maintenance
+            and health narrow them. A first page alone carries it.
+
     IncidentAlert:
       type: object
       description: >-
@@ -2450,13 +2474,13 @@ paths:
   /api/v1/devices:
     get:
       operationId: listDevices
-      summary: List devices, optionally narrowed by customer and site
+      summary: List devices a page at a time, narrowed by customer, site, search and state
       description: >-
-        Returns the caller's tenant. organization_id narrows to one customer;
-        site_id narrows to one location inside it, and without_site to the
-        devices filed under no site. They narrow together, except that site_id
-        and without_site together are refused. Omitting all of them returns the
-        whole tenant.
+        Returns one page of the caller's tenant in hostname order. organization_id
+        narrows to one customer; site_id narrows to one location inside it, and
+        without_site to the devices filed under no site. q, status, maintenance and
+        health narrow further. Every parameter narrows together, except that site_id
+        and without_site together are refused.
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -2480,17 +2504,59 @@ paths:
           description: Narrow the list to devices filed under no site.
           schema:
             type: boolean
+        - name: q
+          in: query
+          required: false
+          description: Narrow to devices whose hostname or operating system holds this text, ignoring case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: status
+          in: query
+          required: false
+          description: Narrow to online devices, or to every device not online.
+          schema:
+            type: string
+            enum: [online, offline]
+        - name: maintenance
+          in: query
+          required: false
+          description: Narrow to devices in maintenance.
+          schema:
+            type: boolean
+        - name: health
+          in: query
+          required: false
+          description: >-
+            Narrow to devices whose latest anomaly rate falls in this band; unknown is
+            the devices with no rate.
+          schema:
+            type: string
+            enum: [healthy, watch, anomalous, unknown]
+        - name: cursor
+          in: query
+          required: false
+          description: Where the previous page ended, from that page's next_cursor.
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+            minimum: 1
+            maximum: 500
       responses:
         "200":
-          description: List of devices
+          description: One page of devices
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Device"
+                $ref: "#/components/schemas/DevicePage"
         "400":
-          description: Invalid request, including site_id and without_site together
+          description: Invalid request, including site_id and without_site together and an unreadable cursor
           content:
             application/json:
               schema:

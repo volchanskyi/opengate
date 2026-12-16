@@ -2,12 +2,15 @@ import { create } from 'zustand';
 import { api } from '../../../lib/api';
 import { apiAction } from '../../../state/api-action';
 import { useToastStore } from '../../../lib/feedback/toast-store';
-import type { components } from '../../../types/api';
+import type { components, operations } from '../../../types/api';
 import { fireAndForget } from '../../../lib/fire-and-forget';
 import { selectedOrganizationQuery, useOrganizationStore } from '../../organizations';
 import { NOT_ASSIGNED_SITE_ID } from '../device-drag';
+import type { DeviceFilter } from '../device-filter';
 
 type Device = components['schemas']['Device'];
+type DevicePage = components['schemas']['DevicePage'];
+type DeviceListParams = NonNullable<operations['listDevices']['parameters']['query']>;
 type Site = components['schemas']['Site'];
 type DeviceHardware = components['schemas']['DeviceHardware'];
 type DeviceLogsResponse = components['schemas']['DeviceLogsResponse'];
@@ -38,8 +41,24 @@ export interface MetricsParams {
   band?: 'none' | 'avg_of_60s';
 }
 
+/** What the grid reads its list with beside the site: the search and the address-bar filter. */
+export interface DeviceQuery {
+  q?: string;
+  filter?: DeviceFilter;
+}
+
 interface DeviceState {
+  /** The pages of the device list read so far, in the server's hostname order. */
   devices: Device[];
+  deviceQuery: DeviceQuery;
+  /** Where the next page starts; null once the last page is read. */
+  nextCursor: string | null;
+  /** How many pages the grid holds, which a refresh reads again from the first. */
+  pagesLoaded: number;
+  /** The devices the request matches, and the devices of the picked customer and site. */
+  deviceTotal: number | null;
+  deviceScopeTotal: number | null;
+  isLoadingMore: boolean;
   sites: Site[];
   selectedSiteId: string | null;
   selectedDevice: Device | null;
@@ -57,7 +76,11 @@ interface DeviceState {
   isLoading: boolean;
   error: string | null;
   fetchSites: () => Promise<void>;
+  /** Reads the first page of siteId's list under the grid's query. */
   fetchDevices: (siteId?: string) => Promise<void>;
+  setDeviceQuery: (query: DeviceQuery) => Promise<void>;
+  fetchMoreDevices: () => Promise<void>;
+  refreshDevices: () => Promise<void>;
   /** Move a device to another customer. Returns whether the move landed. */
   moveDeviceOrganization: (id: string, organizationId: string) => Promise<boolean>;
   fetchDevice: (id: string) => Promise<void>;
@@ -145,8 +168,45 @@ async function pullLogs(
   set((s) => ({ logsLoading: { ...s.logsLoading, [source]: false } }));
 }
 
+/** The list request for a site and query, holding only the fields that narrow. */
+function listQuery(siteId: string | null | undefined, query: DeviceQuery, cursor?: string): DeviceListParams {
+  const params: DeviceListParams = {};
+  if (siteId === NOT_ASSIGNED_SITE_ID) params.without_site = true;
+  else if (siteId) params.site_id = siteId;
+  const organizationId = selectedOrganizationQuery();
+  if (organizationId) params.organization_id = organizationId;
+  if (query.q) params.q = query.q;
+  if (query.filter?.status) params.status = query.filter.status;
+  if (query.filter?.maintenance) params.maintenance = true;
+  if (query.filter?.health) params.health = query.filter.health;
+  if (cursor) params.cursor = cursor;
+  return params;
+}
+
+/** The grid's state after it holds pages, read from the first, whose counts the first carries. */
+function heldPages(pages: readonly DevicePage[]): Partial<DeviceState> {
+  const first = pages[0];
+  const last = pages[pages.length - 1];
+  return {
+    devices: pages.flatMap((p) => p.items),
+    nextCursor: last?.next_cursor ?? null,
+    pagesLoaded: pages.length,
+    deviceTotal: first?.total ?? null,
+    deviceScopeTotal: first?.scope_total ?? null,
+  };
+}
+
+// Each read that replaces the grid takes a new number, so an answer to an older one is dropped.
+let listGeneration = 0;
+
 export const useDeviceStore = create<DeviceState>((set, get) => ({
   devices: [],
+  deviceQuery: {},
+  nextCursor: null,
+  pagesLoaded: 0,
+  deviceTotal: null,
+  deviceScopeTotal: null,
+  isLoadingMore: false,
   sites: [],
   selectedSiteId: null,
   selectedDevice: null,
@@ -172,18 +232,50 @@ export const useDeviceStore = create<DeviceState>((set, get) => ({
   },
 
   fetchDevices: async (siteId?) => {
-    // The picked customer scopes the fleet and the site, or no site at all, narrows within it.
-    let site = {};
-    if (siteId === NOT_ASSIGNED_SITE_ID) site = { without_site: true };
-    else if (siteId) site = { site_id: siteId };
-    const query = {
-      ...site,
-      ...(selectedOrganizationQuery() ? { organization_id: selectedOrganizationQuery() } : {}),
-    };
+    const generation = ++listGeneration;
     const res = await apiAction(set, () =>
-      api.GET('/api/v1/devices', { params: { query } }),
+      api.GET('/api/v1/devices', { params: { query: listQuery(siteId, get().deviceQuery) } }),
     );
-    if (res.ok) set({ devices: res.data });
+    if (res.ok && generation === listGeneration) set(heldPages([res.data]));
+  },
+
+  setDeviceQuery: async (query) => {
+    set({ deviceQuery: query });
+    await get().fetchDevices(get().selectedSiteId ?? undefined);
+  },
+
+  fetchMoreDevices: async () => {
+    const { nextCursor, isLoadingMore, selectedSiteId, deviceQuery } = get();
+    if (!nextCursor || isLoadingMore) return;
+    const generation = listGeneration;
+    set({ isLoadingMore: true });
+    const res = await apiAction(set, () =>
+      api.GET('/api/v1/devices', { params: { query: listQuery(selectedSiteId, deviceQuery, nextCursor) } }), false,
+    );
+    set({ isLoadingMore: false });
+    if (!res.ok || generation !== listGeneration) return;
+    set((s) => ({
+      devices: [...s.devices, ...res.data.items],
+      nextCursor: res.data.next_cursor ?? null,
+      pagesLoaded: s.pagesLoaded + 1,
+    }));
+  },
+
+  refreshDevices: async () => {
+    const generation = ++listGeneration;
+    const { selectedSiteId, deviceQuery, pagesLoaded } = get();
+    const pages: DevicePage[] = [];
+    let cursor: string | undefined;
+    do {
+      const after = cursor;
+      const res = await apiAction(set, () =>
+        api.GET('/api/v1/devices', { params: { query: listQuery(selectedSiteId, deviceQuery, after) } }), false,
+      );
+      if (!res.ok || generation !== listGeneration) return;
+      pages.push(res.data);
+      cursor = res.data.next_cursor;
+    } while (cursor && pages.length < pagesLoaded);
+    set(heldPages(pages));
   },
 
   fetchDevice: async (id) => {

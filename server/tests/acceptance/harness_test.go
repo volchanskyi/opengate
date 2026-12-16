@@ -231,6 +231,17 @@ func (p *Product) arrangeCustomer(name string) uuid.UUID {
 	return existing
 }
 
+// arrangeMachines files count offline machines under customer in ctx's tenant and returns their
+// numbers; a customer of uuid.Nil is the tenant's own.
+func (p *Product) arrangeMachines(ctx context.Context, customer uuid.UUID, count int) map[uuid.UUID]bool {
+	p.t.Helper()
+	arranged := make(map[uuid.UUID]bool, count)
+	for range count {
+		arranged[testutil.SeedDeviceIn(p.t, ctx, p.assembly.Store, customer, uuid.Nil).ID] = true
+	}
+	return arranged
+}
+
 // deviceRow reads a machine's row straight from the database.
 // observer is an administrator of the installation, who sees every customer's machines.
 func (p *Product) observer() *Technician {
@@ -238,20 +249,15 @@ func (p *Product) observer() *Technician {
 	return p.observing
 }
 
-// shown is the row the device list shows an administrator for one machine, and whether there is
-// one; a failed read shows nothing, so a poll asks again.
+// shown is the row an administrator reads for one machine, and whether there is one; a failed
+// read shows nothing, so a poll asks again.
 func (p *Product) shown(id uuid.UUID) (deviceSummary, bool) {
-	var listed []deviceSummary
-	reply := p.observer().Get("/api/v1/devices")
-	if reply.Status != http.StatusOK || json.Unmarshal(reply.Body, &listed) != nil {
+	var row deviceSummary
+	reply := p.observer().Get("/api/v1/devices/" + id.String())
+	if reply.Status != http.StatusOK || json.Unmarshal(reply.Body, &row) != nil {
 		return deviceSummary{}, false
 	}
-	for _, d := range listed {
-		if d.ID == id {
-			return d, true
-		}
-	}
-	return deviceSummary{}, false
+	return row, true
 }
 
 // managedHardware stands in for Intel management hardware, recording the actions it receives.

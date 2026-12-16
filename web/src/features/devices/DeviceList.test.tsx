@@ -18,6 +18,9 @@ vi.mock('../../lib/api', () => ({
   },
 }));
 
+// The store's own query action, which the narrowing tests run so the read they watch happens.
+const { setDeviceQuery: storeSetDeviceQuery } = useDeviceStore.getState();
+
 function renderDeviceList(initialEntry = '/devices') {
   const router = createMemoryRouter(
     [
@@ -41,7 +44,14 @@ describe('DeviceList', () => {
       error: null,
       fetchSites: vi.fn(),
       fetchDevices: vi.fn(),
+      setDeviceQuery: vi.fn(),
+      refreshDevices: vi.fn(),
+      fetchMoreDevices: vi.fn(),
+      nextCursor: null,
+      deviceTotal: null,
+      deviceScopeTotal: null,
     });
+    useUpdateStore.setState({ manifests: [], fetchManifests: vi.fn(), pushToFleet: vi.fn() });
     useInventoryStore.setState({ byDevice: new Map(), loading: new Map(), errors: new Map(), fetchInventory: vi.fn() });
   });
 
@@ -93,246 +103,161 @@ describe('DeviceList', () => {
     expect(skeletons.length).toBeGreaterThan(0);
   });
 
-  it('fetches sites and devices on mount', () => {
-    const fetchGroupsFn = vi.fn();
-    const fetchDevicesFn = vi.fn();
-    useDeviceStore.setState({ fetchSites: fetchGroupsFn, fetchDevices: fetchDevicesFn });
+  it('reads the sites and the first page of the grid on mount', () => {
+    const fetchSites = vi.fn();
+    const setDeviceQuery = vi.fn();
+    useDeviceStore.setState({ fetchSites, setDeviceQuery });
     renderDeviceList();
-    expect(fetchGroupsFn).toHaveBeenCalled();
-    expect(fetchDevicesFn).toHaveBeenCalled();
+    expect(fetchSites).toHaveBeenCalled();
+    expect(setDeviceQuery).toHaveBeenCalledWith({ q: '', filter: {} });
   });
 
-  it('polls devices every 15 seconds', () => {
+  it('reads the loaded pages again every 15 seconds', () => {
     vi.useFakeTimers();
-    const fetchDevicesFn = vi.fn();
-    useDeviceStore.setState({ fetchDevices: fetchDevicesFn });
+    const refreshDevices = vi.fn();
+    useDeviceStore.setState({ refreshDevices });
     renderDeviceList();
 
-    expect(fetchDevicesFn).toHaveBeenCalledTimes(1);
-
+    expect(refreshDevices).not.toHaveBeenCalled();
     vi.advanceTimersByTime(15_000);
-    expect(fetchDevicesFn).toHaveBeenCalledTimes(2);
-
+    expect(refreshDevices).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(15_000);
-    expect(fetchDevicesFn).toHaveBeenCalledTimes(3);
+    expect(refreshDevices).toHaveBeenCalledTimes(2);
 
     vi.useRealTimers();
   });
 
-  describe('search filter', () => {
-    beforeEach(() => {
-      useDeviceStore.setState({
-        devices: [
-          { id: 'd1', organization_id: 'org-1', site_id: 'g1', hostname: 'web-01', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-          { id: 'd2', organization_id: 'org-1', site_id: 'g1', hostname: 'db-01', os: 'windows', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-          { id: 'd3', organization_id: 'org-1', site_id: 'g1', hostname: 'cache-01', os: 'darwin', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-        ],
-      });
-    });
-
-    it('filters by hostname substring (case-insensitive)', async () => {
+  describe('search', () => {
+    it('typing a search sends it to the server once typing pauses', async () => {
+      const setDeviceQuery = vi.fn();
+      useDeviceStore.setState({ setDeviceQuery });
       renderDeviceList();
-      expect(screen.getByText('web-01')).toBeInTheDocument();
-      expect(screen.getByText('db-01')).toBeInTheDocument();
-      expect(screen.getByText('cache-01')).toBeInTheDocument();
 
-      const search = screen.getByPlaceholderText(/search/i);
-      await userEvent.type(search, 'WEB');
+      await userEvent.type(screen.getByPlaceholderText(/search/i), 'WEB');
 
       await waitFor(() => {
-        expect(screen.queryByText('db-01')).toBeNull();
+        expect(setDeviceQuery).toHaveBeenLastCalledWith({ q: 'WEB', filter: {} });
       });
-      expect(screen.getByText('web-01')).toBeInTheDocument();
-      expect(screen.queryByText('cache-01')).toBeNull();
     });
 
-    it('filters by os (matches when hostname does not)', async () => {
+    it("shows the server's count of matches beside the count of the scope", async () => {
+      useDeviceStore.setState({ deviceTotal: 3, deviceScopeTotal: 250 });
       renderDeviceList();
-      const search = screen.getByPlaceholderText(/search/i);
-      await userEvent.type(search, 'linux');
-      await waitFor(() => {
-        expect(screen.queryByText('db-01')).toBeNull();
-      });
-      expect(screen.getByText('web-01')).toBeInTheDocument();
-      expect(screen.queryByText('cache-01')).toBeNull();
+
+      await userEvent.type(screen.getByPlaceholderText(/search/i), 'web');
+
+      expect(screen.getByText('3 of 250')).toBeInTheDocument();
     });
 
-    it('shows search-no-match message when query matches nothing', async () => {
+    it('shows search-no-match message when the server finds nothing', async () => {
       renderDeviceList();
-      const search = screen.getByPlaceholderText(/search/i);
-      await userEvent.type(search, 'nonexistent-xyz');
+      await userEvent.type(screen.getByPlaceholderText(/search/i), 'nonexistent-xyz');
       await waitFor(() => {
         expect(screen.getByText('No devices match your search')).toBeInTheDocument();
       });
     });
   });
 
+  describe('more pages', () => {
+    const cards = (n: number) => Array.from({ length: n }, (_, i) => ({
+      id: 'd' + String(i), organization_id: 'org-1', site_id: 'g1', hostname: 'host-' + String(i), os: 'linux',
+      agent_version: '1.0.0', capabilities: [], status: 'online' as const, last_seen: '', created_at: '', updated_at: '',
+    }));
+
+    it('asks for the next page once the grid shows the end of what it holds', async () => {
+      const fetchMoreDevices = vi.fn();
+      useDeviceStore.setState({ devices: cards(2), nextCursor: 'c1', fetchMoreDevices });
+      renderDeviceList();
+      await waitFor(() => { expect(fetchMoreDevices).toHaveBeenCalled(); });
+    });
+
+    it('asks for nothing more once the last page is read', () => {
+      const fetchMoreDevices = vi.fn();
+      useDeviceStore.setState({ devices: cards(2), nextCursor: null, fetchMoreDevices });
+      renderDeviceList();
+      expect(fetchMoreDevices).not.toHaveBeenCalled();
+    });
+
+    it('waits while the reader is far from the end', () => {
+      const fetchMoreDevices = vi.fn();
+      useDeviceStore.setState({ devices: cards(300), nextCursor: 'c1', fetchMoreDevices });
+      renderDeviceList();
+      expect(fetchMoreDevices).not.toHaveBeenCalled();
+    });
+  });
+
   describe('upgrade-all flow', () => {
+    const linux = { version: '2.0.0', os: 'linux', arch: 'amd64', sha256: '', url: '', released_at: '', signed: true } as never;
+    const windows = { version: '2.0.0', os: 'windows', arch: 'amd64', sha256: '', url: '', released_at: '', signed: true } as never;
+
     beforeEach(() => {
       useToastStore.setState({ toasts: [] });
-      useDeviceStore.setState({
-        devices: [
-          { id: 'old', organization_id: 'org-1', site_id: 'g1', hostname: 'outdated', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-          { id: 'cur', organization_id: 'org-1', site_id: 'g1', hostname: 'current', os: 'linux', agent_version: '2.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-          { id: 'off', organization_id: 'org-1', site_id: 'g1', hostname: 'offline-old', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'offline', last_seen: '', created_at: '', updated_at: '' },
-        ],
-        upgradeAgent: vi.fn().mockResolvedValue(true),
-      });
-      useUpdateStore.setState({
-        manifests: [
-          { version: '2.0.0', os: 'linux', arch: 'amd64', sha256: '', url: '', released_at: '', signed: true } as never,
-        ],
-        fetchManifests: vi.fn(),
-      });
+      useUpdateStore.setState({ manifests: [linux, windows], fetchManifests: vi.fn(), pushToFleet: vi.fn().mockResolvedValue(3) });
     });
 
-    it('shows Upgrade-All button only when there are outdated online devices', () => {
+    it('shows Upgrade All Agents while the server holds a build', () => {
       renderDeviceList();
-      expect(screen.getByText(/Upgrade All Agents \(1\)/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Upgrade All Agents' })).toBeInTheDocument();
     });
 
-    it('hides Upgrade-All button when no outdated online devices', () => {
+    it('hides Upgrade All Agents when the server holds no build', () => {
       useUpdateStore.setState({ manifests: [] });
       renderDeviceList();
       expect(screen.queryByText(/Upgrade All/)).toBeNull();
     });
 
-    it('upgradeAgent is called once for the outdated device on Upgrade-All click', async () => {
-      const upgradeAgentFn = vi.fn().mockResolvedValue(true);
-      useDeviceStore.setState({ upgradeAgent: upgradeAgentFn });
+    it('sends one push per build, naming no machine', async () => {
+      const pushToFleet = vi.fn().mockResolvedValue(3);
+      useUpdateStore.setState({ pushToFleet });
       renderDeviceList();
 
-      const button = screen.getByText(/Upgrade All Agents/);
-      await userEvent.click(button);
+      await userEvent.click(screen.getByText(/Upgrade All Agents/));
 
-      expect(upgradeAgentFn).toHaveBeenCalledTimes(1);
-      expect(upgradeAgentFn).toHaveBeenCalledWith('old', '2.0.0', 'linux', 'amd64');
+      expect(pushToFleet).toHaveBeenCalledTimes(2);
+      expect(pushToFleet).toHaveBeenCalledWith(linux);
+      expect(pushToFleet).toHaveBeenCalledWith(windows);
     });
 
-    it('shows success toast when all upgrades succeed', async () => {
-      const addToastFn = vi.fn();
-      useToastStore.setState({ addToast: addToastFn });
-      renderDeviceList();
-      const button = screen.getByText(/Upgrade All Agents/);
-      await userEvent.click(button);
-      expect(addToastFn).toHaveBeenCalledWith(expect.stringContaining('Upgrade pushed to 1'), 'success');
-    });
-
-    it('shows error toast when at least one upgrade fails', async () => {
-      const addToastFn = vi.fn();
-      useToastStore.setState({ addToast: addToastFn });
-      const upgradeAgentFn = vi.fn().mockResolvedValue(false);
-      useDeviceStore.setState({ upgradeAgent: upgradeAgentFn });
-      renderDeviceList();
-      const button = screen.getByText(/Upgrade All Agents/);
-      await userEvent.click(button);
-      expect(addToastFn).toHaveBeenCalledWith(expect.stringMatching(/Upgraded 0, failed 1/), 'error');
-    });
-
-    it('pluralizes the success toast count (2 devices → "2 devices", succeeded !== 1)', async () => {
-      const addToastFn = vi.fn();
-      useToastStore.setState({ addToast: addToastFn });
-      useDeviceStore.setState({
-        devices: [
-          { id: 'old1', organization_id: 'org-1', site_id: 'g1', hostname: 'h1', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-          { id: 'old2', organization_id: 'org-1', site_id: 'g1', hostname: 'h2', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-        ],
-        upgradeAgent: vi.fn().mockResolvedValue(true),
-      });
+    it('reports the machines the pushes reached', async () => {
+      const addToast = vi.fn();
+      useToastStore.setState({ addToast });
       renderDeviceList();
       await userEvent.click(screen.getByText(/Upgrade All Agents/));
-      expect(addToastFn).toHaveBeenCalledWith('Upgrade pushed to 2 devices', 'success');
+      expect(addToast).toHaveBeenCalledWith('Upgrade pushed to 6 devices', 'success');
     });
 
-    it('uses singular phrasing when exactly one device upgrades', async () => {
-      const addToastFn = vi.fn();
-      useToastStore.setState({ addToast: addToastFn });
+    it('uses singular phrasing when exactly one machine is reached', async () => {
+      const addToast = vi.fn();
+      useToastStore.setState({ addToast });
+      useUpdateStore.setState({ manifests: [linux], pushToFleet: vi.fn().mockResolvedValue(1) });
       renderDeviceList();
       await userEvent.click(screen.getByText(/Upgrade All Agents/));
-      expect(addToastFn).toHaveBeenCalledWith('Upgrade pushed to 1 device', 'success');
+      expect(addToast).toHaveBeenCalledWith('Upgrade pushed to 1 device', 'success');
     });
 
-    it('Upgrade All button label shows the outdated count', () => {
+    it('names the builds whose push was refused', async () => {
+      const addToast = vi.fn();
+      useToastStore.setState({ addToast });
+      useUpdateStore.setState({ pushToFleet: vi.fn().mockResolvedValueOnce(4).mockResolvedValueOnce(null) });
       renderDeviceList();
-      expect(screen.getByRole('button', { name: 'Upgrade All Agents (1)' })).toBeInTheDocument();
+      await userEvent.click(screen.getByText(/Upgrade All Agents/));
+      expect(addToast).toHaveBeenCalledWith('Upgrade pushed to 4 devices; windows/amd64 was refused', 'error');
     });
 
-    it('Upgrade All button label flips to "Upgrading..." while in-flight', async () => {
-      let resolve: (v: boolean) => void = () => undefined;
-      useDeviceStore.setState({
-        upgradeAgent: vi.fn().mockReturnValue(new Promise<boolean>((r) => { resolve = r; })),
-      });
+    it('flips to "Upgrading..." while the pushes are in flight', async () => {
+      let resolve: (v: number) => void = () => undefined;
+      useUpdateStore.setState({ manifests: [linux], pushToFleet: vi.fn().mockReturnValue(new Promise<number>((r) => { resolve = r; })) });
       renderDeviceList();
       await userEvent.click(screen.getByText(/Upgrade All Agents/));
       expect(await screen.findByText('Upgrading...')).toBeInTheDocument();
       const btn = screen.getByText('Upgrading...').closest('button') as HTMLButtonElement;
       expect(btn.disabled).toBe(true);
-      resolve(true);
-    });
-
-    it('outdated filter uses numeric version comparison ("10.0.0" > "2.0.0")', async () => {
-      const upgradeAgentFn = vi.fn().mockResolvedValue(true);
-      useDeviceStore.setState({
-        devices: [
-          { id: 'd', organization_id: 'org-1', site_id: 'g1', hostname: 'h', os: 'linux', agent_version: '2.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-        ],
-        upgradeAgent: upgradeAgentFn,
-      });
-      useUpdateStore.setState({
-        manifests: [
-          { version: '10.0.0', os: 'linux', arch: 'amd64', sha256: '', url: '', released_at: '', signed: true } as never,
-        ],
-        fetchManifests: vi.fn(),
-      });
-      renderDeviceList();
-      expect(screen.getByText(/Upgrade All Agents \(1\)/)).toBeInTheDocument();
-      await userEvent.click(screen.getByText(/Upgrade All Agents/));
-      expect(upgradeAgentFn).toHaveBeenCalledWith('d', '10.0.0', 'linux', 'amd64');
-    });
-
-    it('outdated filter respects per-OS scoping (a linux manifest does not bump a windows device)', () => {
-      useDeviceStore.setState({
-        devices: [
-          { id: 'win', organization_id: 'org-1', site_id: 'g1', hostname: 'winhost', os: 'windows', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-        ],
-      });
-      useUpdateStore.setState({
-        manifests: [
-          { version: '99.0.0', os: 'linux', arch: 'amd64', sha256: '', url: '', released_at: '', signed: true } as never,
-        ],
-        fetchManifests: vi.fn(),
-      });
-      renderDeviceList();
-      expect(screen.queryByText(/Upgrade All/)).toBeNull();
-    });
-
-    it('outdated filter excludes offline outdated devices', () => {
-      useDeviceStore.setState({
-        devices: [
-          { id: 'on', organization_id: 'org-1', site_id: 'g1', hostname: 'on', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-          { id: 'off', organization_id: 'org-1', site_id: 'g1', hostname: 'off', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'offline', last_seen: '', created_at: '', updated_at: '' },
-        ],
-      });
-      renderDeviceList();
-      expect(screen.getByText(/Upgrade All Agents \(1\)/)).toBeInTheDocument();
-    });
-
-    it('handleUpgradeAll is a no-op when there are no outdated devices', async () => {
-      const upgradeAgentFn = vi.fn().mockResolvedValue(true);
-      useUpdateStore.setState({ manifests: [], fetchManifests: vi.fn() });
-      useDeviceStore.setState({ upgradeAgent: upgradeAgentFn });
-      renderDeviceList();
-      expect(upgradeAgentFn).not.toHaveBeenCalled();
+      resolve(1);
     });
   });
 
   describe('empty-state messaging', () => {
     it('uses different copy when filtering vs. browsing', async () => {
-      useDeviceStore.setState({
-        devices: [
-          { id: 'd', organization_id: 'org-1', site_id: 'g1', hostname: 'h', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-        ],
-      });
       renderDeviceList();
       const search = screen.getByPlaceholderText(/search/i);
       await userEvent.type(search, 'zzznomatch');
@@ -358,40 +283,16 @@ describe('DeviceList', () => {
   });
 
   describe('URL filter', () => {
-    beforeEach(() => {
-      useDeviceStore.setState({
-        devices: [
-          { id: 'd1', organization_id: 'org-1', site_id: 'g1', hostname: 'online-host', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '' },
-          { id: 'd2', organization_id: 'org-1', site_id: 'g1', hostname: 'offline-host', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'offline', last_seen: '', created_at: '', updated_at: '' },
-          { id: 'd3', organization_id: 'org-1', site_id: 'g1', hostname: 'maint-host', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '', maintenance_on: true },
-          { id: 'd4', organization_id: 'org-1', site_id: 'g1', hostname: 'anomalous-host', os: 'linux', agent_version: '1.0.0', capabilities: [], status: 'online', last_seen: '', created_at: '', updated_at: '', anomaly_rate: 0.9 },
-        ],
-      });
-    });
-
-    it('filters by status=online from the URL', () => {
-      renderDeviceList('/devices?status=online');
-      expect(screen.getByText('online-host')).toBeInTheDocument();
-      expect(screen.queryByText('offline-host')).toBeNull();
-    });
-
-    it('filters by status=offline (excludes online devices)', () => {
-      renderDeviceList('/devices?status=offline');
-      expect(screen.getByText('offline-host')).toBeInTheDocument();
-      expect(screen.queryByText('online-host')).toBeNull();
-      expect(screen.queryByText('maint-host')).toBeNull();
-    });
-
-    it('filters by maintenance=true', () => {
-      renderDeviceList('/devices?maintenance=true');
-      expect(screen.getByText('maint-host')).toBeInTheDocument();
-      expect(screen.queryByText('online-host')).toBeNull();
-    });
-
-    it('filters by health=anomalous', () => {
-      renderDeviceList('/devices?health=anomalous');
-      expect(screen.getByText('anomalous-host')).toBeInTheDocument();
-      expect(screen.queryByText('online-host')).toBeNull();
+    it.each([
+      ['/devices?status=online', { status: 'online' }],
+      ['/devices?status=offline', { status: 'offline' }],
+      ['/devices?maintenance=true', { maintenance: true }],
+      ['/devices?health=anomalous', { health: 'anomalous' }],
+    ])('a dashboard link %s sends its filter to the server', (path, filter) => {
+      const setDeviceQuery = vi.fn();
+      useDeviceStore.setState({ setDeviceQuery });
+      renderDeviceList(path);
+      expect(setDeviceQuery).toHaveBeenCalledWith({ q: '', filter });
     });
 
     it('renders a removable filter chip describing the active filter', () => {
@@ -401,18 +302,20 @@ describe('DeviceList', () => {
       expect(chip).toHaveTextContent('Online');
     });
 
-    it('clearing the chip removes the filter and shows all devices', async () => {
+    it('clearing the chip asks the server for the unfiltered list', async () => {
+      const setDeviceQuery = vi.fn();
+      useDeviceStore.setState({ setDeviceQuery });
       renderDeviceList('/devices?status=online');
-      expect(screen.queryByText('offline-host')).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: /clear filter/i }));
-      expect(screen.getByText('offline-host')).toBeInTheDocument();
+      expect(setDeviceQuery).toHaveBeenLastCalledWith({ q: '', filter: {} });
       expect(screen.queryByRole('button', { name: /clear filter/i })).toBeNull();
     });
 
     it('ignores a garbage filter param (no chip, no narrowing)', () => {
+      const setDeviceQuery = vi.fn();
+      useDeviceStore.setState({ setDeviceQuery });
       renderDeviceList('/devices?status=bogus');
-      expect(screen.getByText('online-host')).toBeInTheDocument();
-      expect(screen.getByText('offline-host')).toBeInTheDocument();
+      expect(setDeviceQuery).toHaveBeenCalledWith({ q: '', filter: {} });
       expect(screen.queryByRole('button', { name: /clear filter/i })).toBeNull();
     });
   });
@@ -601,7 +504,8 @@ describe('DeviceList — what the grid is narrowed to', () => {
     useDeviceStore.setState({
       sites: [{ id: 'g1', organization_id: 'org-1', name: 'Front Desk', created_at: '', updated_at: '' }],
       devices: [], selectedSiteId: null, isLoading: false, error: null,
-      fetchSites: vi.fn(), fetchDevices: vi.fn(),
+      fetchSites: vi.fn(), fetchDevices: vi.fn(), setDeviceQuery: storeSetDeviceQuery,
+      refreshDevices: vi.fn(), fetchMoreDevices: vi.fn(), deviceQuery: {},
     });
     useInventoryStore.setState({ byDevice: new Map(), loading: new Map(), errors: new Map(), fetchInventory: vi.fn() });
   });

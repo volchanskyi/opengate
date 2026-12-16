@@ -36,7 +36,7 @@ function lastQuery(): Record<string, unknown> {
   return call?.[1].params?.query ?? {};
 }
 
-const noHosts = { data: [], error: undefined, response: { ok: true, status: 200 } };
+const noHosts = { data: { items: [] }, error: undefined, response: { ok: true, status: 200 } };
 
 function renderList() {
   const router = createMemoryRouter(

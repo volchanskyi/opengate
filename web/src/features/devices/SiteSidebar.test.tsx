@@ -255,19 +255,19 @@ describe('SiteSidebar', () => {
 
     it('dropping a device on a site moves it there', async () => {
       const updateDeviceSite = vi.fn().mockResolvedValue(true);
-      const fetchDevices = vi.fn().mockResolvedValue(undefined);
-      useDeviceStore.setState({ updateDeviceSite, fetchDevices });
+      const refreshDevices = vi.fn().mockResolvedValue(undefined);
+      useDeviceStore.setState({ updateDeviceSite, refreshDevices });
       render(<SiteSidebar />);
 
       fireEvent.drop(dropZone('Site B'), { dataTransfer: deviceTransfer() });
 
       await waitFor(() => { expect(updateDeviceSite).toHaveBeenCalledWith('d1', 'g2'); });
-      await waitFor(() => { expect(fetchDevices).toHaveBeenCalledWith('g1'); });
+      await waitFor(() => { expect(refreshDevices).toHaveBeenCalled(); });
     });
 
     it('dropping on Not Assigned clears the device site', async () => {
       const updateDeviceSite = vi.fn().mockResolvedValue(true);
-      useDeviceStore.setState({ updateDeviceSite, fetchDevices: vi.fn() });
+      useDeviceStore.setState({ updateDeviceSite, refreshDevices: vi.fn() });
       render(<SiteSidebar />);
 
       fireEvent.drop(dropZone('Not Assigned'), { dataTransfer: deviceTransfer() });
@@ -278,7 +278,7 @@ describe('SiteSidebar', () => {
     it('names the device and the destination in the success toast', async () => {
       const addToast = vi.fn();
       useToastStore.setState({ addToast });
-      useDeviceStore.setState({ updateDeviceSite: vi.fn().mockResolvedValue(true), fetchDevices: vi.fn() });
+      useDeviceStore.setState({ updateDeviceSite: vi.fn().mockResolvedValue(true), refreshDevices: vi.fn() });
       render(<SiteSidebar />);
 
       fireEvent.drop(dropZone('Site B'), { dataTransfer: deviceTransfer() });
@@ -288,20 +288,20 @@ describe('SiteSidebar', () => {
 
     it('reports a failed move and does not re-pull the list', async () => {
       const addToast = vi.fn();
-      const fetchDevices = vi.fn();
+      const refreshDevices = vi.fn();
       useToastStore.setState({ addToast });
-      useDeviceStore.setState({ updateDeviceSite: vi.fn().mockResolvedValue(false), fetchDevices });
+      useDeviceStore.setState({ updateDeviceSite: vi.fn().mockResolvedValue(false), refreshDevices });
       render(<SiteSidebar />);
 
       fireEvent.drop(dropZone('Site B'), { dataTransfer: deviceTransfer() });
 
       await waitFor(() => { expect(addToast).toHaveBeenCalledWith('Failed to move web-01 to Site B', 'error'); });
-      expect(fetchDevices).not.toHaveBeenCalled();
+      expect(refreshDevices).not.toHaveBeenCalled();
     });
 
     it('dropping a device on the site it is already in is a no-op', async () => {
       const updateDeviceSite = vi.fn();
-      useDeviceStore.setState({ updateDeviceSite, fetchDevices: vi.fn() });
+      useDeviceStore.setState({ updateDeviceSite, refreshDevices: vi.fn() });
       render(<SiteSidebar />);
 
       fireEvent.drop(dropZone('Site A'), { dataTransfer: deviceTransfer() });
@@ -314,7 +314,7 @@ describe('SiteSidebar', () => {
       const updateDeviceSite = vi.fn().mockResolvedValue(true);
       const addToast = vi.fn();
       useToastStore.setState({ addToast });
-      useDeviceStore.setState({ devices: [other, device], updateDeviceSite, fetchDevices: vi.fn() });
+      useDeviceStore.setState({ devices: [other, device], updateDeviceSite, refreshDevices: vi.fn() });
       render(<SiteSidebar />);
 
       fireEvent.drop(dropZone('Site B'), { dataTransfer: deviceTransfer('d1') });
@@ -332,7 +332,7 @@ describe('SiteSidebar', () => {
       useDeviceStore.setState({
         devices: [{ ...device, organization_id: 'org-1', site_id: siteId }],
         updateDeviceSite,
-        fetchDevices: vi.fn(),
+        refreshDevices: vi.fn(),
       });
       render(<SiteSidebar />);
 
@@ -342,7 +342,7 @@ describe('SiteSidebar', () => {
     });
 
     it('a device dragged over a site is accepted there, and its drop is taken', () => {
-      useDeviceStore.setState({ updateDeviceSite: vi.fn().mockResolvedValue(true), fetchDevices: vi.fn() });
+      useDeviceStore.setState({ updateDeviceSite: vi.fn().mockResolvedValue(true), refreshDevices: vi.fn() });
       render(<SiteSidebar />);
 
       expect(fireEvent.dragOver(dropZone('Site B'), { dataTransfer: deviceTransfer() })).toBe(false);
@@ -350,7 +350,7 @@ describe('SiteSidebar', () => {
     });
 
     it('dropping clears the highlight', () => {
-      useDeviceStore.setState({ updateDeviceSite: vi.fn().mockResolvedValue(true), fetchDevices: vi.fn() });
+      useDeviceStore.setState({ updateDeviceSite: vi.fn().mockResolvedValue(true), refreshDevices: vi.fn() });
       render(<SiteSidebar />);
 
       fireEvent.dragOver(dropZone('Site B'), { dataTransfer: deviceTransfer() });
@@ -361,7 +361,7 @@ describe('SiteSidebar', () => {
     });
 
     it('leaving one zone does not clear the highlight on the zone now hovered', () => {
-      useDeviceStore.setState({ updateDeviceSite: vi.fn(), fetchDevices: vi.fn() });
+      useDeviceStore.setState({ updateDeviceSite: vi.fn(), refreshDevices: vi.fn() });
       render(<SiteSidebar />);
 
       fireEvent.dragOver(dropZone('Site A'), { dataTransfer: deviceTransfer() });
@@ -374,7 +374,7 @@ describe('SiteSidebar', () => {
 
     it('ignores a drop that carries no device', async () => {
       const updateDeviceSite = vi.fn();
-      useDeviceStore.setState({ updateDeviceSite, fetchDevices: vi.fn() });
+      useDeviceStore.setState({ updateDeviceSite, refreshDevices: vi.fn() });
       render(<SiteSidebar />);
 
       fireEvent.drop(dropZone('Site B'), {
@@ -389,7 +389,7 @@ describe('SiteSidebar', () => {
     });
 
     it('highlights only the hovered zone while a device drag is over it', () => {
-      useDeviceStore.setState({ updateDeviceSite: vi.fn(), fetchDevices: vi.fn() });
+      useDeviceStore.setState({ updateDeviceSite: vi.fn(), refreshDevices: vi.fn() });
       render(<SiteSidebar />);
       const target = dropZone('Site B');
 

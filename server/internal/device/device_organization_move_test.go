@@ -26,12 +26,14 @@ func TestMoveDeviceBetweenOrganizations(t *testing.T) {
 	require.NoError(t, devices.UpdateOrganization(ctx, d.ID, from))
 	require.NoError(t, devices.UpdateOrganization(ctx, d.ID, to))
 
-	inNew, err := devices.List(ctx, device.Filter{OrganizationID: to})
+	inNewPage, err := devices.List(ctx, device.Filter{OrganizationID: to})
+	inNew := inNewPage.Devices
 	require.NoError(t, err)
 	require.Len(t, inNew, 1)
 	assert.Equal(t, d.ID, inNew[0].ID)
 
-	inOld, err := devices.List(ctx, device.Filter{OrganizationID: from})
+	inOldPage, err := devices.List(ctx, device.Filter{OrganizationID: from})
+	inOld := inOldPage.Devices
 	require.NoError(t, err)
 	assert.Empty(t, inOld, "the device must not answer under the customer it left")
 

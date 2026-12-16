@@ -407,23 +407,6 @@ tenant and a stack per worker.
 **Pay-down trigger:** E2E wall time becomes a merge-latency problem. The audit no
 longer gates the change; the three barriers above are what the work consists of.
 
-### Device-list filtering is client-side (future server-side concern at scale)
-
-The Dashboard/Fleet-Health deep links narrow the device list with a pure
-client-side reducer ([`device-filter.ts`](../web/src/features/devices/device-filter.ts)):
-the full device list is already fetched for the grid, so `status`/`maintenance`/
-`health` filtering happens in the browser with no extra round-trip. This is
-correct and cheap at the current fleet size (the list endpoint has no server-side
-pagination), but at **>20k agents** the unpaginated list fetch itself becomes the
-bottleneck, and filtering should move behind a paginated, server-filtered
-`/devices` query. Measured on the volume family's largest leg on 2026-09-26: with
-eight thousand machines on one runner processor, opening the fleet list took
-589 ms at the 95th percentile. No action needed until list-fetch latency shows up
-in practice.
-
-**Pay-down trigger:** device-list fetch latency or payload size becomes a
-problem as the fleet approaches the >20k-agent scaling tier.
-
 ### Network faults on the server's own side are not covered
 
 The nightly network drill faults the machine-facing QUIC path by putting a link

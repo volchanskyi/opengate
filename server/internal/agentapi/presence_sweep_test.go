@@ -42,8 +42,8 @@ func (u *unreachableDevices) GetByAMTUUID(context.Context, uuid.UUID) (*device.D
 func (u *unreachableDevices) TenantForDevice(context.Context, device.DeviceID) (uuid.UUID, error) {
 	return uuid.Nil, u.fail()
 }
-func (u *unreachableDevices) List(context.Context, device.Filter) ([]*device.Device, error) {
-	return nil, u.fail()
+func (u *unreachableDevices) List(context.Context, device.Filter) (device.Page, error) {
+	return device.Page{}, u.fail()
 }
 func (u *unreachableDevices) Delete(context.Context, device.DeviceID) error { return u.fail() }
 func (u *unreachableDevices) UpdateSite(context.Context, device.DeviceID, device.SiteID) error {

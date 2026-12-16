@@ -35,12 +35,14 @@ func TestPostgresDeviceRepos_TenantDeny(t *testing.T) {
 	_, err = hardware.Get(ctxA, deviceB.ID)
 	assert.ErrorIs(t, err, device.ErrHardwareNotFound)
 
-	allDevices, err := devices.List(ctxA, device.Filter{})
+	allDevicesPage, err := devices.List(ctxA, device.Filter{})
+	allDevices := allDevicesPage.Devices
 	require.NoError(t, err)
 	assert.Len(t, allDevices, 1)
 	assert.Equal(t, deviceA.ID, allDevices[0].ID)
 
-	devicesInBGroup, err := devices.List(ctxA, device.Filter{SiteID: groupB.ID})
+	devicesInBGroupPage, err := devices.List(ctxA, device.Filter{SiteID: groupB.ID})
+	devicesInBGroup := devicesInBGroupPage.Devices
 	require.NoError(t, err)
 	assert.Empty(t, devicesInBGroup)
 	sitesInA, err := sites.List(ctxA, uuid.Nil)
@@ -104,8 +106,8 @@ func (m *memDevices) TenantForDevice(_ context.Context, _ device.DeviceID) (uuid
 	return uuid.Nil, m.maybeFail()
 }
 
-func (m *memDevices) List(_ context.Context, _ device.Filter) ([]*device.Device, error) {
-	return nil, m.maybeFail()
+func (m *memDevices) List(_ context.Context, _ device.Filter) (device.Page, error) {
+	return device.Page{}, m.maybeFail()
 }
 
 func (m *memDevices) UpdateOrganization(_ context.Context, _ device.DeviceID, _ device.OrganizationID) error {

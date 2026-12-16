@@ -39,11 +39,11 @@ var resolvedLevelNames = map[settings.Level]ResolvedRuleParameterLevel{
 
 // noiseLevels maps how noisy a rule has been to the colour the badge takes.
 var noiseLevels = map[alerts.NoiseLevel]RuleNoiseLevel{
-	alerts.NoiseUnknown:  Unknown,
-	alerts.NoiseQuiet:    Quiet,
-	alerts.NoiseUsual:    Usual,
-	alerts.NoiseElevated: Elevated,
-	alerts.NoiseHigh:     High,
+	alerts.NoiseUnknown:  RuleNoiseLevelUnknown,
+	alerts.NoiseQuiet:    RuleNoiseLevelQuiet,
+	alerts.NoiseUsual:    RuleNoiseLevelUsual,
+	alerts.NoiseElevated: RuleNoiseLevelElevated,
+	alerts.NoiseHigh:     RuleNoiseLevelHigh,
 }
 
 // stageNames maps how far a rollout has reached to its name on the wire.

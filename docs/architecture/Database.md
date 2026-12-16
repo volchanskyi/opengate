@@ -568,6 +568,8 @@ eleven SQLite migrations into a single flat Postgres-native migration:
   dated at its token's creation, and drops `enrollment_tokens.use_count`. It
   gives each token its customer and site, the tenant's default customer for a
   token already there, and deletes a token whose tenant has no customer.
+- [`026_devices_by_hostname`](../../server/internal/db/migrations/026_devices_by_hostname.up.sql)
+  adds the index on tenant, hostname and machine number the device list pages by.
 - Each of the above has a matching `.down.sql` walked by the rollback rehearsal.
 
 The automated rollback/dump rehearsal lives in

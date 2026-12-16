@@ -66,6 +66,23 @@ describe('update store', () => {
     expect(mockGet).toHaveBeenCalledWith('/api/v1/updates/manifests');
   });
 
+  it('pushToFleet sends a build with no machine numbers and returns the machines it reached', async () => {
+    mockPost.mockResolvedValueOnce({ data: { pushed_count: 12 }, error: undefined });
+
+    const reached = await useUpdateStore.getState().pushToFleet(fakeManifest);
+
+    expect(reached).toBe(12);
+    expect(mockPost).toHaveBeenCalledWith('/api/v1/updates/push', {
+      body: { version: fakeManifest.version, os: fakeManifest.os, arch: fakeManifest.arch },
+    });
+  });
+
+  it('pushToFleet answers null when the server refuses the push', async () => {
+    mockPost.mockResolvedValueOnce({ data: undefined, error: { error: 'admin access required' } });
+
+    expect(await useUpdateStore.getState().pushToFleet(fakeManifest)).toBeNull();
+  });
+
   it('fetchManifests handles error', async () => {
     mockGet.mockResolvedValueOnce({ data: undefined, error: { error: 'forbidden' } });
 

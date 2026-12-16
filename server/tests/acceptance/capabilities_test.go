@@ -38,6 +38,9 @@ var capabilityOutcomes = map[string][]string{
 		"TestATechnicianSeesOneCustomersMachinesAtATime",
 		"TestNotAssignedListsOnlyTheMachinesWithNoSite",
 		"TestAMachineThatDisconnectsShowsOfflineWithTheTimeItLeft",
+		"TestTheDeviceListReadsAHundredMachinesAPageInHostnameOrder",
+		"TestASearchAndTheOnlineFilterNarrowOnTheServer",
+		"TestNoPageOfTheDeviceListShowsAnotherTenantsMachines",
 	},
 	"Remote-Sessions.md": {
 		"TestATechnicianOpensATerminalAndTheMachineIsToldToStartIt",

@@ -2,12 +2,16 @@ package acceptance
 
 import (
 	"net/http"
+	"net/url"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/volchanskyi/opengate/server/internal/dbtx"
 )
 
 // fleetSummary is the count strip at the top of the dashboard.
@@ -110,15 +114,126 @@ func TestNotAssignedListsOnlyTheMachinesWithNoSite(t *testing.T) {
 	filed := admin.Patch("/api/v1/devices/"+frontDesk.DeviceID.String(), map[string]any{"site_id": site.ID})
 	require.Equalf(t, http.StatusOK, filed.Status, "filing a machine failed: %s", filed.Text())
 
-	var unfiled []deviceSummary
-	reply := admin.Get(admin.InCustomer("/api/v1/devices?without_site=true"))
-	require.Equalf(t, http.StatusOK, reply.Status, "listing machines with no site failed: %s", reply.Text())
-	reply.Into(&unfiled)
+	unfiled := admin.page(admin.InCustomer("/api/v1/devices?without_site=true")).Items
 	require.Len(t, unfiled, 1)
 	assert.Equal(t, loose.DeviceID, unfiled[0].ID)
 
 	both := admin.Get(admin.InCustomer("/api/v1/devices?without_site=true&site_id=" + site.ID.String()))
 	assert.Equal(t, http.StatusBadRequest, both.Status, "a machine cannot be in a site and in none")
+}
+
+// devicePage is one page of the device list and where the next one starts.
+type devicePage struct {
+	Items      []deviceSummary `json:"items"`
+	NextCursor *string         `json:"next_cursor"`
+	Total      *int            `json:"total"`
+	ScopeTotal *int            `json:"scope_total"`
+}
+
+// page reads one page of the device list at path, which carries the request's filters.
+func (a *Technician) page(path string) devicePage {
+	a.t.Helper()
+	var page devicePage
+	reply := a.Get(path)
+	require.Equalf(a.t, http.StatusOK, reply.Status, "reading the device list failed: %s", reply.Text())
+	reply.Into(&page)
+	return page
+}
+
+// everyPage reads the device list at path, which carries a query, from its first page to its last.
+func (a *Technician) everyPage(path string) []devicePage {
+	a.t.Helper()
+	pages := []devicePage{a.page(path)}
+	for next := pages[0].NextCursor; next != nil; next = pages[len(pages)-1].NextCursor {
+		require.Lessf(a.t, len(pages), 100, "the device list at %s never reached its end", path)
+		pages = append(pages, a.page(path+"&cursor="+url.QueryEscape(*next)))
+	}
+	return pages
+}
+
+// machinesOn lists the machines of every page in the order the pages showed them.
+func machinesOn(pages []devicePage) []deviceSummary {
+	var machines []deviceSummary
+	for _, p := range pages {
+		machines = append(machines, p.Items...)
+	}
+	return machines
+}
+
+func TestTheDeviceListReadsAHundredMachinesAPageInHostnameOrder(t *testing.T) {
+	t.Parallel()
+
+	product := newProduct(t)
+	contoso := product.arrangeCustomer("Contoso")
+	admin := product.Administrator(contoso)
+	product.arrangeMachines(arrangeTenantContext(), contoso, 250)
+
+	pages := admin.everyPage(admin.InCustomer("/api/v1/devices"))
+	require.Len(t, pages, 3)
+	assert.Len(t, pages[0].Items, 100)
+	assert.Len(t, pages[1].Items, 100)
+	assert.Len(t, pages[2].Items, 50)
+	assert.NotNil(t, pages[0].NextCursor, "the first page names the second")
+	assert.NotNil(t, pages[1].NextCursor, "the second page names the third")
+	require.NotNil(t, pages[0].Total)
+	assert.Equal(t, 250, *pages[0].Total)
+
+	machines := machinesOn(pages)
+	hostnames := make([]string, 0, len(machines))
+	seen := make(map[uuid.UUID]bool, len(machines))
+	for _, m := range machines {
+		hostnames = append(hostnames, m.Hostname)
+		seen[m.ID] = true
+	}
+	assert.True(t, slices.IsSorted(hostnames), "the pages run in hostname order")
+	assert.Len(t, seen, 250, "every machine shows once across the pages")
+}
+
+func TestASearchAndTheOnlineFilterNarrowOnTheServer(t *testing.T) {
+	t.Parallel()
+
+	product := newProduct(t)
+	contoso := product.arrangeCustomer("Contoso")
+	admin := product.Administrator(contoso)
+	reception := product.Machine(admin.mintEnrolmentToken("Head Office").Token, "contoso-reception-pc")
+	reception.AwaitOnline()
+	product.arrangeMachines(arrangeTenantContext(), contoso, 150)
+
+	searched := admin.page(admin.InCustomer("/api/v1/devices?q=RECEPTION"))
+	require.Len(t, searched.Items, 1, "the search ignores case and reaches past the first page")
+	assert.Equal(t, reception.DeviceID, searched.Items[0].ID)
+	require.NotNil(t, searched.Total)
+	require.NotNil(t, searched.ScopeTotal)
+	assert.Equal(t, 1, *searched.Total, "the count names the machines the search matched")
+	assert.Equal(t, 151, *searched.ScopeTotal, "and the customer's whole fleet beside it")
+
+	online := admin.page(admin.InCustomer("/api/v1/devices?status=online"))
+	require.Len(t, online.Items, 1)
+	assert.Equal(t, reception.DeviceID, online.Items[0].ID)
+	assert.Nil(t, online.NextCursor)
+
+	offline := machinesOn(admin.everyPage(admin.InCustomer("/api/v1/devices?status=offline")))
+	assert.Len(t, offline, 150)
+	for _, m := range offline {
+		assert.NotEqual(t, reception.DeviceID, m.ID, "an online machine is no offline page's row")
+	}
+}
+
+func TestNoPageOfTheDeviceListShowsAnotherTenantsMachines(t *testing.T) {
+	t.Parallel()
+
+	product := newProduct(t)
+	contoso := product.arrangeCustomer("Contoso")
+	admin := product.Administrator(contoso)
+	product.arrangeMachines(arrangeTenantContext(), contoso, 120)
+	northwind := dbtx.WithTenant(arrangeTenantContext(), product.arrangeSeparateTenant("Northwind"), false)
+	foreign := product.arrangeMachines(northwind, uuid.Nil, 120)
+
+	machines := machinesOn(admin.everyPage("/api/v1/devices?limit=50"))
+	assert.Len(t, machines, 120, "the tenant's list holds its own machines alone")
+	for _, m := range machines {
+		assert.Falsef(t, foreign[m.ID], "Northwind's machine %s shows on Contoso's list", m.Hostname)
+	}
 }
 
 // listed is the row the device list shows for one machine.

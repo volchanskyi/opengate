@@ -548,8 +548,8 @@ jobs:
 
           # A machine that never arrives is reported here, ahead of the suite's in-test timeout.
           for _ in $(seq 1 60); do
-            ONLINE="$(curl -sS "$BASE/api/v1/devices" -H "Authorization: Bearer $TOKEN" \
-              | jq -r '[.[] | select(.status == "online") | .hostname] | sort | join(",")' \
+            ONLINE="$(curl -sS "$BASE/api/v1/devices?status=online" -H "Authorization: Bearer $TOKEN" \
+              | jq -r '[.items[] | .hostname] | sort | join(",")' \
               || true)"
             if [ "$ONLINE" = "agent-a,agent-b" ]; then
               echo "both machines are online"

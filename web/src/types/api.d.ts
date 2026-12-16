@@ -223,8 +223,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List devices, optionally narrowed by customer and site
-         * @description Returns the caller's tenant. organization_id narrows to one customer; site_id narrows to one location inside it, and without_site to the devices filed under no site. They narrow together, except that site_id and without_site together are refused. Omitting all of them returns the whole tenant.
+         * List devices a page at a time, narrowed by customer, site, search and state
+         * @description Returns one page of the caller's tenant in hostname order. organization_id narrows to one customer; site_id narrows to one location inside it, and without_site to the devices filed under no site. q, status, maintenance and health narrow further. Every parameter narrows together, except that site_id and without_site together are refused.
          */
         get: operations["listDevices"];
         put?: never;
@@ -1897,6 +1897,16 @@ export interface components {
             /** @description Pass as `cursor` to read on. Absent when the page reached the end of the queue. The queue is paged by position rather than by offset, because an offset over a queue that is being written to skips rows silently. */
             next_cursor?: string;
         };
+        /** @description One page of the device list, and where the next one starts. */
+        DevicePage: {
+            items: components["schemas"]["Device"][];
+            /** @description Pass as `cursor` to read on. Absent when the page reached the end of the list. The list is paged by position, so a device that signs in between two reads neither repeats nor skips another. */
+            next_cursor?: string;
+            /** @description The devices every parameter matches. A first page alone carries it. */
+            total?: number;
+            /** @description The devices in the picked customer and site, before q, status, maintenance and health narrow them. A first page alone carries it. */
+            scope_total?: number;
+        };
         /** @description One alert as its incident lists it. The evidence blob is deliberately not here — it is tens of kilobytes per alert and an incident holds hundreds — so this says what evidence exists and what fetching it costs. */
         IncidentAlert: {
             /** Format: uuid */
@@ -2885,6 +2895,17 @@ export interface operations {
                 organization_id?: string;
                 /** @description Narrow the list to devices filed under no site. */
                 without_site?: boolean;
+                /** @description Narrow to devices whose hostname or operating system holds this text, ignoring case. */
+                q?: string;
+                /** @description Narrow to online devices, or to every device not online. */
+                status?: "online" | "offline";
+                /** @description Narrow to devices in maintenance. */
+                maintenance?: boolean;
+                /** @description Narrow to devices whose latest anomaly rate falls in this band; unknown is the devices with no rate. */
+                health?: "healthy" | "watch" | "anomalous" | "unknown";
+                /** @description Where the previous page ended, from that page's next_cursor. */
+                cursor?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -2892,16 +2913,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List of devices */
+            /** @description One page of devices */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Device"][];
+                    "application/json": components["schemas"]["DevicePage"];
                 };
             };
-            /** @description Invalid request, including site_id and without_site together */
+            /** @description Invalid request, including site_id and without_site together and an unreadable cursor */
             400: {
                 headers: {
                     [name: string]: unknown;

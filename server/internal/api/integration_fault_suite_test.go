@@ -188,10 +188,10 @@ func TestFaultSuite_SlowReadKeepsTheCustomer(t *testing.T) {
 	assert.GreaterOrEqual(t, time.Since(start), delay, "the read must have passed through the fault")
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
-	var listed []api.Device
+	var listed api.DevicePage
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&listed))
-	require.Len(t, listed, 1, "a member sees its own customer's machines and no other customer's")
-	assert.Equal(t, own.ID, listed[0].Id)
+	require.Len(t, listed.Items, 1, "a member sees its own customer's machines and no other customer's")
+	assert.Equal(t, own.ID, listed.Items[0].Id)
 }
 
 func TestFaultSuite_LiveSessionRefusedAtItsOpening(t *testing.T) {

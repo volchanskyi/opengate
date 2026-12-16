@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
     data: path === '/api/v1/sites'
       ? [site('office-1', 'Office')]
-      : [host('fs02', 'fs02', 'offline'), host('fs01', 'fs01', 'online')],
+      : { items: [host('fs02', 'fs02', 'offline'), host('fs01', 'fs01', 'online')] },
     response: { ok: true, status: 200 },
   })) as never);
   useOrganizationStore.setState({ selectedOrganizationId: 'org-1', customerWanted: 0 });

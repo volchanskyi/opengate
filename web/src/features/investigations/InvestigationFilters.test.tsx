@@ -27,7 +27,7 @@ function host(id: string, hostname: string, status: 'online' | 'offline') {
 beforeEach(() => {
   GET.mockReset();
   GET.mockResolvedValue({
-    data: [host('d2', 'reception-pc', 'offline'), host('d1', 'backup-01', 'online')],
+    data: { items: [host('d2', 'reception-pc', 'offline'), host('d1', 'backup-01', 'online')] },
     response: { ok: true, status: 200 },
   } as never);
   useOrganizationStore.setState({ selectedOrganizationId: null, customerWanted: 0 });
