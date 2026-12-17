@@ -326,7 +326,7 @@ mutation_web_shard_budget_minutes() {
 }
 
 mutation_go_shards() {
-  echo "go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability go-composition-root"
+  echo "go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-device-page go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability go-composition-root"
 }
 
 mutation_all_shards() {
@@ -387,7 +387,10 @@ mutation_go_shard_units() {
       echo "file:internal/api/metrics_grid.go"
       ;;
     go-api-converters)
-      echo "file:internal/api/converters.go file:internal/api/converters_incidents.go file:internal/api/converters_rules.go file:internal/api/converters_device_page.go"
+      echo "file:internal/api/converters.go file:internal/api/converters_incidents.go file:internal/api/converters_rules.go"
+      ;;
+    go-api-device-page)
+      echo "file:internal/api/converters_device_page.go"
       ;;
     go-api-identity)
       echo "file:internal/api/handlers_auth.go"
@@ -494,7 +497,7 @@ mutation_go_shard_seconds_per_mutant() {
     go-api-proxytrust) echo 94 ;;
     go-api-intake) echo 53 ;;
     go-api-status | go-api-metrics-grid) echo 87 ;;
-    go-api-converters) echo 87 ;;
+    go-api-converters | go-api-device-page) echo 87 ;;
     go-api-incidents) echo 85 ;;
     go-api-rules | go-api-rules-rollout) echo 89 ;;
     go-api-identity | go-api-accounts) echo 98 ;;

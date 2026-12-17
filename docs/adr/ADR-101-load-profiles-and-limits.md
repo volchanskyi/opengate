@@ -269,7 +269,7 @@ counts the datagrams each end's kernel dropped at a full receive buffer, which
 is where a machine's packets go missing before either process sees them.
 
 **The breakpoint leg's technicians hold an allowance of their own.** Its walk
-reaches 16,000 machines, and the technician generator's memory grows with the
+reaches 12,000 machines, and the technician generator's memory grows with the
 fleet it reads. Measured apart on the workstation, it held 3.4 GB at the 4,000 rung
 and passed 6 GB at 8,000, while the harness held 0.6 and 1.1 GB; inside one shared
 allowance every night read invalid on the generator rather than on the server. The leg gives the

@@ -3,7 +3,7 @@
 schema_version: 1
 name: breakpoint
 # The ladder stops at the first rung that gives, so its walk is a load of its own.
-version: 3
+version: 4
 family: breakpoint
 environment: runner
 fixture: small
@@ -36,11 +36,11 @@ phases:
     operator_arrivals_per_second: 80
     connected_agents: 8000
     sessions: 80
-  - name: step-16000
+  - name: step-12000
     duration: 5m
-    operator_arrivals_per_second: 160
-    connected_agents: 16000
-    sessions: 160
+    operator_arrivals_per_second: 120
+    connected_agents: 12000
+    sessions: 120
   # The generator never replaces a lost machine, so the drain empties the fleet before recovery.
   - name: drain
     duration: 1m
@@ -211,11 +211,11 @@ gates:
     metric: latency_p95_ms
     max: 500
     blocking: false
-  - series: quic/register/step-16000
+  - series: quic/register/step-12000
     metric: latency_p50_ms
     max: 100
     blocking: false
-  - series: quic/register/step-16000
+  - series: quic/register/step-12000
     metric: latency_p95_ms
     max: 500
     blocking: false

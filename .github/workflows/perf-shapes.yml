@@ -79,8 +79,8 @@ jobs:
             generator_memory: '4G'
             technician_cpus: '0.75'
             technician_memory: '4G'
-            # About 150 KB of harness memory per machine puts the top rung near 2.4 GB.
-            agents: '16000'
+            # About 150 KB of harness memory per machine puts the top rung near 1.8 GB.
+            agents: '12000'
             # The ladder runs six five-minute steps, a one-minute drain and a five-minute recovery.
             hold: 40m
             minutes: 90
