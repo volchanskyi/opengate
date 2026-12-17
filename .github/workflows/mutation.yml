@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       started_at: ${{ steps.started.outputs.at }}
+      over: ${{ steps.over.outputs.shards }}
     steps:
       # Every sample the night writes carries this time, so a re-run writes the same point.
       - name: Record when the run started
@@ -112,13 +113,23 @@ jobs:
       - name: Install web deps
         run: cd web && npm ci --ignore-scripts
       - name: Project every shard against the job cap
+        id: budget
         env:
           POSTGRES_TEST_URL: postgres://opengate:opengate@localhost:5432/opengate_test?sslmode=disable
           VICTORIAMETRICS_TEST_URL: http://127.0.0.1:8428
         # The default shell does not set pipefail, so the step sets it to carry the projection's status.
         run: |
           set -o pipefail
-          ./scripts/mutation-shard-budget.sh | tee -a "$GITHUB_STEP_SUMMARY"
+          ./scripts/mutation-shard-budget.sh | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/shard-budget.txt"
+      # The alert names each shard the table marks OVER, with its projected minutes.
+      - name: Name the shards past their budget
+        id: over
+        if: failure() && steps.budget.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          over="$(awk '$NF == "OVER" { printf "%s%s projects %s", sep, $1, $3; sep = ", " }' \
+            "$RUNNER_TEMP/shard-budget.txt")"
+          echo "shards=${over:-no shard, since the projection stopped before its table}" >>"$GITHUB_OUTPUT"
 
   # Per-language runs go in parallel; fail-fast is off so one failing leg leaves the others running.
   mutation:
@@ -175,6 +186,7 @@ jobs:
           - { language: go, shard: go-api-status }
           - { language: go, shard: go-api-metrics-grid }
           - { language: go, shard: go-api-converters }
+          - { language: go, shard: go-api-device-page }
           - { language: go, shard: go-api-identity }
           - { language: go, shard: go-api-accounts }
           - { language: go, shard: go-api-console-session }
@@ -679,7 +691,7 @@ jobs:
   # Sends the run's alert from a job of its own, which holds the Telegram secrets and nothing else.
   alert:
     name: Alert if the run did not finish
-    needs: [publish]
+    needs: [shard-budget, publish]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -691,8 +703,8 @@ jobs:
       - uses: ./.github/actions/setup-pinned-tools
 
       - name: Send Telegram alert
-        # Says which of the three the publish job met. A refused send fails this job alone, so the
-        # verdict the gate reads stays the run's.
+        # Says which of the three the publish job met, and names a shard past its budget. A refused
+        # send fails this job alone, so the verdict the gate reads stays the run's.
         if: always()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.DEPLOY_TELEGRAM_BOT_TOKEN }}
@@ -701,18 +713,27 @@ jobs:
           ALERT_TEXT: ${{ needs.publish.outputs.alert_text }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           JOB_STATUS: ${{ needs.publish.result }}
+          BUDGET_STATUS: ${{ needs.shard-budget.result }}
+          BUDGET_OVER: ${{ needs.shard-budget.outputs.over }}
         run: |
           set -euo pipefail
           # A cancel is what skips the publish job once the run it reads has finished.
           if [ "$JOB_STATUS" = "skipped" ]; then JOB_STATUS="cancelled before publishing"; fi
-          if [ "$JOB_STATUS" = "success" ] && [ "${FINDING:-0}" != "1" ]; then
+          if [ "$JOB_STATUS" = "success" ] && [ "${FINDING:-0}" != "1" ] && [ "$BUDGET_STATUS" = "success" ]; then
             echo "No alert sent: the run finished and found nothing."
             exit 0
           fi
           if [ "${FINDING:-0}" = "1" ]; then
             MSG="$(printf '%s\n\nRun: %s\nTrend: Grafana dashboard "Mutation Testing Trend" (opengate-mutation-trend)' "$ALERT_TEXT" "$RUN_URL")"
-          else
+          elif [ "$JOB_STATUS" != "success" ]; then
             MSG="$(printf 'Mutation run: the night did not finish (%s), so nothing was measured.\n\nRun: %s' \
               "$JOB_STATUS" "$RUN_URL")"
+          else
+            MSG="$(printf 'Mutation run: the scores were published.\n\nRun: %s' "$RUN_URL")"
+          fi
+          # The budget runs beside the matrix, so its line leads the publish job's message.
+          if [ "$BUDGET_STATUS" != "success" ]; then
+            MSG="$(printf 'Mutation shard budget (%s): %s, past the budget for its language. Split it in scripts/lib/mutation-shards.sh.\n\n%s' \
+              "$BUDGET_STATUS" "${BUDGET_OVER:-no shard, since the projection did not run}" "$MSG")"
           fi
           scripts/telegram-alert.sh "$MSG"
