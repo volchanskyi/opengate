@@ -405,7 +405,8 @@ outcome counts are the evidence.
   the server's worst: every session whose routers block Direct lands there, so
   capacity is sized as if none went Direct. Load, performance and soak runs carry
   what Direct adds to the server — the helper's answers on the fleet's port — and
-  hold every helper request answered.
+  hold every helper request answered within the helper's per-address allowance,
+  which the load generator's machines share from their one address.
 - In the largest public measurement about 70% of attempts across two routers
   form a direct route; the rest stay on the relay with "no direct route on this
   network".

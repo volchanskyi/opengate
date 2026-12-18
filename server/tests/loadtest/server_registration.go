@@ -1,15 +1,11 @@
 package main
 
 import (
-	"context"
 	"fmt"
-	"io"
 	"math"
-	"net/http"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	appmetrics "github.com/volchanskyi/opengate/server/internal/metrics"
 )
@@ -23,10 +19,6 @@ const poolMetric = "opengate_db_pool_connections"
 
 // acceptedOutcome is the label value for a registration that completed, shared with the server.
 const acceptedOutcome = appmetrics.RegistrationOK
-
-// serverMetricsTimeout bounds the read. The page is small and local; a read that
-// hangs would hold the end of a run for no useful reason.
-const serverMetricsTimeout = 15 * time.Second
 
 // bucketBound is one cumulative histogram bucket.
 type bucketBound struct {
@@ -139,34 +131,6 @@ func FetchServerRegistration(baseURL string) (ServerRegistration, error) {
 		return ServerRegistration{}, err
 	}
 	return ParseServerRegistration(page)
-}
-
-// fetchExpositionPage reads the target's exposition once, from the server's cluster-only
-// listener that baseURL names.
-func fetchExpositionPage(baseURL string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), serverMetricsTimeout)
-	defer cancel()
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(baseURL, "/")+"/metrics", nil)
-	if err != nil {
-		return "", fmt.Errorf("build metrics request: %w", err)
-	}
-
-	response, err := (&http.Client{Timeout: serverMetricsTimeout}).Do(request)
-	if err != nil {
-		return "", fmt.Errorf("read server metrics: %w", err)
-	}
-	defer response.Body.Close()
-
-	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("read server metrics: server answered %d", response.StatusCode)
-	}
-
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return "", fmt.Errorf("read server metrics: %w", err)
-	}
-	return string(body), nil
 }
 
 // ParseServerRegistration reads the registration and pool families out of a metrics page,

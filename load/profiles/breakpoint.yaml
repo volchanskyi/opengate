@@ -70,7 +70,8 @@ gave_out:
   target_busy_percent_above: 95
 
 gates:
-  # The rungs that held keep the ordinary promises; the rung that gave and the walk are watched.
+  # The rungs that held up to the venue's recorded ceiling keep the ordinary promises; the held
+  # rungs past it, the rung that gave and the walk are watched.
   - series: quic/quic-agents/aggregate
     metric: error_rate
     max: 0.05
@@ -95,6 +96,14 @@ gates:
     metric: latency_p95_ms
     max: 500
     blocking: true
+  - series: quic/quic-agents/rungs-past-record
+    metric: error_rate
+    max: 0
+    blocking: false
+  - series: quic/quic-agents/rungs-past-record
+    metric: latency_p95_ms
+    max: 500
+    blocking: false
   - series: quic/quic-agents/rung-gave
     metric: error_rate
     max: 0

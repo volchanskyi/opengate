@@ -199,7 +199,10 @@ them, the first that did not, and the reading that decided it — together with 
 many rungs it looked at, so "nothing gave out" cannot be reported by a ladder
 that walked nothing. Without a declared definition the family's answer is
 whatever the run happened to survive
-([ADR-101](../adr/ADR-101-load-profiles-and-limits.md)).
+([ADR-101](../adr/ADR-101-load-profiles-and-limits.md)). A rung that held keeps
+the ordinary promises up to the fleet its venue is recorded holding
+([`loadtest-venue-ceilings.sh`](../../scripts/lib/loadtest-venue-ceilings.sh));
+a rung that held past that fleet is reported against the same marks.
 
 Two of a bundle's readings are taken by steps outside the harness: the fleet's
 weight on disk, read from the database once the fleet exists, and the technician
@@ -639,8 +642,12 @@ A machine that takes a session asks the session helper what a direct-link attemp
 asks — six address requests, from sockets of its own, retried on the schedule
 RFC 8489 sets ([`helper_requests.go`](../../server/tests/loadtest/helper_requests.go))
 — so the helper shares the agents' UDP port with the whole fleet's QUIC traffic,
-as it does in production. The bundle carries what was asked and what was
-answered, and a run in which any request went unanswered is not a valid night.
+as it does in production. The bundle carries what was asked, what was answered
+and what the server's helper counted as dropped. Every machine of the harness
+asks from one address, so the helper's per-address allowance can drop a busy
+rung's requests. A request left unanswered passes only when that allowance
+dropped every send of its schedule and the helper dropped nothing for another
+reason. Any other unanswered request fails the night.
 Sessions themselves stay on the relay: a direct session's bytes never cross the
 server, so the relay-only case is the server's worst
 ([ADR-127](../adr/ADR-127-direct-link.md)).

@@ -37,7 +37,7 @@ type Limits struct {
 }
 
 // DefaultLimits hold an office of 50 technicians opening sessions in one second behind one
-// address, with every ask repeated, and the largest burst the load profiles start.
+// address, every ask repeated; the total holds the largest session rate a load profile starts.
 var DefaultLimits = Limits{PerAddress: 400, Total: 4000, Slots: 4096}
 
 // slot counts one address's answers in one second; a colliding address takes the slot over.
