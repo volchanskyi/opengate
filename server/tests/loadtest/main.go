@@ -232,7 +232,8 @@ func run() int {
 
 	start := time.Now()
 	catchUp.started = start
-	liveAtStart := readLiveAcceptance(*metricsURL)
+	liveAtStart := readExposition(*metricsURL, "the server's live acceptance", ParseLiveAcceptance)
+	helperDropsAtStart := readExposition(*metricsURL, "the helper's drops", ParseHelperDrops)
 
 	generatorReading := WatchGenerator()
 	technicianReading := WatchBeside(cgroupRoot, *technicianCgroup)
@@ -252,7 +253,8 @@ func run() int {
 			Live:         liveSent,
 		}, ready, clock, venue)
 	totalDur := time.Since(start)
-	live := liveAcceptanceOver(liveAtStart, readLiveAcceptance(*metricsURL))
+	live := countedBetween(liveAtStart,
+		readExposition(*metricsURL, "the server's live acceptance", ParseLiveAcceptance))
 
 	generatorHeadroom := generatorReading()
 	technicianHeadroom := technicianReading()
@@ -264,6 +266,8 @@ func run() int {
 
 	// A session's helper requests may still be on their schedule when its machine leaves.
 	helpers.settle()
+	helperDrops := countedBetween(helperDropsAtStart,
+		readExposition(*metricsURL, "the helper's drops", ParseHelperDrops))
 
 	// Registration is read from the server before the results block, which publishes it.
 	registration := readServerRegistration(*metricsURL)
@@ -296,7 +300,7 @@ func run() int {
 		Registration:         registration,
 		Fixture:              fixture,
 		Leak:                 leakTrail,
-		Helper:               helpers.count(),
+		Helper:               helpers.count(helperDrops),
 		CatchUp:              catchUp.count(),
 		LiveAcceptance:       live,
 		LiveFromMachine:      liveSent.count(),
@@ -319,6 +323,7 @@ func run() int {
 	writeCatchUp(os.Stdout, bundle.CatchUp)
 	writeLiveAcceptance(os.Stdout, bundle.LiveAcceptance)
 	writeLiveFromMachine(os.Stdout, bundle.LiveFromMachine)
+	writeHelperCount(os.Stdout, bundle.Helper)
 
 	for _, reason := range bundle.Verdict.Reasons {
 		fmt.Printf("::error::%s\n", reason)

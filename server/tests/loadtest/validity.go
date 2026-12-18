@@ -106,14 +106,15 @@ func Classify(in RunInputs) Verdict {
 	return verdict
 }
 
-// helperBreaches fails a run whose sessions asked the helper something it did not answer: a
-// session's attempt gathers its addresses from those answers.
+// helperBreaches fails a run whose sessions asked the helper something it left unanswered past
+// what its per-address allowance dropped, the one address every harness machine asks from.
 func helperBreaches(helper *HelperCount) []string {
-	if helper == nil || helper.Answered >= helper.Asked {
+	if helper == nil || helper.Answered >= helper.Asked || helper.capExplains() {
 		return nil
 	}
 	return []string{fmt.Sprintf(
-		"the helper answered %d of %d requests the sessions made, and every one an attempt asks must be answered",
+		"the helper answered %d of %d requests the sessions made, and every one an attempt asks must be answered "+
+			"within the helper's per-address allowance",
 		helper.Answered, helper.Asked)}
 }
 

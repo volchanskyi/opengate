@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"sync"
@@ -32,6 +33,75 @@ var rfc8489Schedule = retransmitSchedule{rto: 500 * time.Millisecond, sends: 7, 
 type HelperCount struct {
 	Asked    int64 `json:"asked"`
 	Answered int64 `json:"answered"`
+	// Dropped is the server's own count of the packets its helper dropped over the run; nil is
+	// unread.
+	Dropped *HelperDrops `json:"dropped,omitempty"`
+}
+
+// helperRequestsMetric is the server's count of the packets its helper read, by result.
+const helperRequestsMetric = "opengate_helper_requests_total"
+
+// HelperDrops is what the server's helper dropped, by why.
+type HelperDrops struct {
+	AddressLimit int64 `json:"address_limit"`
+	TotalLimit   int64 `json:"total_limit"`
+	Malformed    int64 `json:"malformed"`
+}
+
+// Since is what the helper dropped between before and this reading.
+func (d HelperDrops) Since(before HelperDrops) HelperDrops {
+	return HelperDrops{
+		AddressLimit: d.AddressLimit - before.AddressLimit,
+		TotalLimit:   d.TotalLimit - before.TotalLimit,
+		Malformed:    d.Malformed - before.Malformed,
+	}
+}
+
+// capExplains reports whether the helper's per-address allowance accounts for every request left
+// unanswered: each one's every send dropped there, and nothing dropped for another reason.
+func (h HelperCount) capExplains() bool {
+	if h.Dropped == nil || h.Dropped.TotalLimit > 0 || h.Dropped.Malformed > 0 {
+		return false
+	}
+	return (h.Asked-h.Answered)*int64(rfc8489Schedule.sends) <= h.Dropped.AddressLimit
+}
+
+// ParseHelperDrops reads the helper's drop counts off the server's metrics page.
+func ParseHelperDrops(page string) (HelperDrops, error) {
+	var drops HelperDrops
+	found := false
+	for _, line := range strings.Split(page, "\n") {
+		name, labels, value, ok := splitSample(strings.TrimSpace(line))
+		if !ok || name != helperRequestsMetric {
+			continue
+		}
+		found = true
+		switch labels["result"] {
+		case "address_limit":
+			drops.AddressLimit = int64(value)
+		case "total_limit":
+			drops.TotalLimit = int64(value)
+		case "malformed":
+			drops.Malformed = int64(value)
+		}
+	}
+	if !found {
+		return HelperDrops{}, fmt.Errorf("the server's metrics carry no %s", helperRequestsMetric)
+	}
+	return drops, nil
+}
+
+// writeHelperCount prints what the sessions asked the helper and what it answered and dropped.
+func writeHelperCount(w io.Writer, h *HelperCount) {
+	if h == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "Helper:      %d of %d address requests answered", h.Answered, h.Asked)
+	if h.Dropped != nil {
+		_, _ = fmt.Fprintf(w, "; dropped %d at its per-address allowance, %d at its total, %d malformed",
+			h.Dropped.AddressLimit, h.Dropped.TotalLimit, h.Dropped.Malformed)
+	}
+	_, _ = fmt.Fprintln(w)
 }
 
 // helperTally is the run-wide count every machine's sessions add to.
@@ -55,13 +125,13 @@ func (t *helperTally) settle() {
 	t.inFlight.Wait()
 }
 
-// count is the tally for the bundle, or nil when no session asked, which differs from nought of
-// nought.
-func (t *helperTally) count() *HelperCount {
+// count is the tally for the bundle beside what the helper dropped, or nil when no session asked,
+// which differs from nought of nought.
+func (t *helperTally) count(dropped *HelperDrops) *HelperCount {
 	if t == nil || t.asked.Load() == 0 {
 		return nil
 	}
-	return &HelperCount{Asked: t.asked.Load(), Answered: t.answered.Load()}
+	return &HelperCount{Asked: t.asked.Load(), Answered: t.answered.Load(), Dropped: dropped}
 }
 
 // helperAddresses reads the helpers a session request names. They are wire data, so each is held

@@ -69,33 +69,6 @@ func ParseLiveAcceptance(page string) (LiveAcceptance, error) {
 	return reading, nil
 }
 
-// readLiveAcceptance reads the server's live counts; no address, or no reading, gives nil.
-func readLiveAcceptance(metricsURL string) *LiveAcceptance {
-	if metricsURL == "" {
-		return nil
-	}
-	page, err := fetchExpositionPage(metricsURL)
-	if err != nil {
-		fmt.Printf("::warning::could not read the server's live acceptance: %v\n", err)
-		return nil
-	}
-	reading, err := ParseLiveAcceptance(page)
-	if err != nil {
-		fmt.Printf("::warning::%v\n", err)
-		return nil
-	}
-	return &reading
-}
-
-// liveAcceptanceOver is the run's live acceptance from its two readings; either missing gives nil.
-func liveAcceptanceOver(before, after *LiveAcceptance) *LiveAcceptance {
-	if before == nil || after == nil {
-		return nil
-	}
-	run := after.Since(*before)
-	return &run
-}
-
 // writeLiveAcceptance prints the server's account of the run's live readings; nil prints nothing.
 func writeLiveAcceptance(w io.Writer, l *LiveAcceptance) {
 	if l == nil {

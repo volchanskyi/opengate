@@ -156,7 +156,11 @@ func TestDefaultLimitsHoldAnOfficeAndTheLargestLoadBurst(t *testing.T) {
 	// An office of 50 technicians behind one address opens sessions in one second, each browser
 	// asking from up to three interfaces and asking again once 500 ms later.
 	const officeBurst = 50 * 3 * 2
+	// The breakpoint ladder's top rung opens 120 sessions a second, each attempt asking six times
+	// and asking again once 500 ms later.
+	const largestLoadBurst = 120 * 6 * 2
 	assert.GreaterOrEqual(t, DefaultLimits.PerAddress, officeBurst)
+	assert.GreaterOrEqual(t, DefaultLimits.Total, largestLoadBurst)
 	assert.Greater(t, DefaultLimits.Total, DefaultLimits.PerAddress)
 	assert.Positive(t, DefaultLimits.Slots)
 }
