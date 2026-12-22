@@ -72,14 +72,7 @@ func TestDBPoolWaitsAdvanceByDelta(t *testing.T) {
 	}, time.Second, 5*time.Millisecond, "a later reading contributes only what is new")
 
 	cancel()
-	require.Eventually(t, func() bool {
-		select {
-		case <-done:
-			return true
-		default:
-			return false
-		}
-	}, time.Second, 5*time.Millisecond)
+	requireStopped(t, done)
 }
 
 func TestDBPoolWaitsIgnoreAPoolThatRestarts(t *testing.T) {
@@ -112,6 +105,19 @@ func TestDBPoolGaugesAreExportedBeforeTheFirstRead(t *testing.T) {
 
 type poolStatterFunc func() DBPoolStats
 
+// requireStopped waits for the updater's goroutine to return once its context ends.
+func requireStopped(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}, time.Second, 5*time.Millisecond)
+}
+
 func (f poolStatterFunc) PoolStats() DBPoolStats { return f() }
 
 func TestStartDBPoolUpdaterReadsOnceBeforeItsFirstTick(t *testing.T) {
@@ -140,14 +146,7 @@ func TestStartDBPoolUpdaterStopsOnCancel(t *testing.T) {
 	}()
 
 	cancel()
-	require.Eventually(t, func() bool {
-		select {
-		case <-done:
-			return true
-		default:
-			return false
-		}
-	}, time.Second, 5*time.Millisecond)
+	requireStopped(t, done)
 }
 
 func TestStartDBPoolUpdaterToleratesAnUnwiredSource(t *testing.T) {
@@ -174,12 +173,9 @@ func TestRegistrationDurationBucketsAreReadableByWhatReadsTheSeries(t *testing.T
 	require.NotEqual(t, -1.0, registrationDurationBuckets[0], "the caller gets a copy, not the series' own bounds")
 }
 
-func TestASignInIsTimedUpToTheFleetReturnPromise(t *testing.T) {
-	m := NewMetrics(prometheus.NewRegistry())
-
-	m.ObserveAgentRegistration(RegistrationOK, 100*time.Second)
-	m.ObserveAgentRegistration(RegistrationOK, 4*time.Minute)
-
+// signInsWithin reads the completed sign-ins' histogram as a count at or under each bound.
+func signInsWithin(t *testing.T, m *Metrics) map[float64]uint64 {
+	t.Helper()
 	var reading dto.Metric
 	observer := m.AgentRegistrationDuration.WithLabelValues(RegistrationOK)
 	require.NoError(t, observer.(prometheus.Metric).Write(&reading))
@@ -187,6 +183,28 @@ func TestASignInIsTimedUpToTheFleetReturnPromise(t *testing.T) {
 	for _, bucket := range reading.GetHistogram().GetBucket() {
 		within[bucket.GetUpperBound()] = bucket.GetCumulativeCount()
 	}
+	return within
+}
+
+func TestASignInJustPastAMillisecondIsToldApartToTheMillisecond(t *testing.T) {
+	m := NewMetrics(prometheus.NewRegistry())
+
+	m.ObserveAgentRegistration(RegistrationOK, 1300*time.Microsecond)
+	m.ObserveAgentRegistration(RegistrationOK, 2500*time.Microsecond)
+
+	within := signInsWithin(t, m)
+	require.Zero(t, within[0.001], "neither sign-in is inside a millisecond")
+	require.EqualValues(t, 1, within[0.002], "a sign-in of 1.3 ms reads inside two milliseconds")
+	require.EqualValues(t, 2, within[0.003], "a sign-in of 2.5 ms reads inside three milliseconds")
+}
+
+func TestASignInIsTimedUpToTheFleetReturnPromise(t *testing.T) {
+	m := NewMetrics(prometheus.NewRegistry())
+
+	m.ObserveAgentRegistration(RegistrationOK, 100*time.Second)
+	m.ObserveAgentRegistration(RegistrationOK, 4*time.Minute)
+
+	within := signInsWithin(t, m)
 	require.Zero(t, within[60], "a sign-in past a minute is told apart from one inside it")
 	require.EqualValues(t, 1, within[180], "95% of a returning fleet is promised three minutes")
 	require.EqualValues(t, 2, within[300], "every machine is promised five, the widest bound")

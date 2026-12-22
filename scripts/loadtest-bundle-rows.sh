@@ -13,7 +13,7 @@ usage() {
 # rows_from turns a bundle's observations into canonical rows: a bundle names what the harness
 # measured, and a row names where in a night's shape the measurement sits.
 rows_from() {
-  jq -c --argjson record "$2" '
+  jq -c --argjson promise "$2" '
     def share($part; $whole): if ($whole // 0) > 0 then ($part // 0) / $whole else null end;
     def metrics: ["error_rate", "latency_p50_ms", "latency_p95_ms", "arrival_share", "within_5s_share",
       "machines_caught_up", "fill_seconds", "unanswered", "deferred", "readings_per_second",
@@ -120,19 +120,19 @@ rows_from() {
                         growing_sites: ([(.leak_trail.growth // [])[]
                           | select(.intervals_grown * 2 > (.intervals // 0))] | length)})
          end),
-        # The rungs of a ladder: the worst of those that held up to the venue record, against the
-        # ordinary promises, and the held rungs past the record and the one that gave, as watched lines.
+        # The rungs of a ladder: the worst of those that held up to one server fleet, against the
+        # ordinary promises, and the held rungs past it and the one that gave, as watched lines.
         (if .breaking_point == null then empty
          else .breaking_point as $bp
            | [.phases[] | select(.name | startswith("step-"))] as $rungs
            | ([$rungs[] | select(.offered_connected_agents <= ($bp.held_agents // 0))]) as $held
-           | ([$held[] | select($record == null or .offered_connected_agents <= $record)]) as $promised
-           | ([$held[] | select($record != null and .offered_connected_agents > $record)]) as $past
+           | ([$held[] | select(.offered_connected_agents <= $promise)]) as $promised
+           | ([$held[] | select(.offered_connected_agents > $promise)]) as $past
            | (if ($promised | length) == 0 then empty
               else ($base + {phase: "rungs-held", error_rate: ([$promised[].error_rate] | max),
                              latency_p95_ms: ([$promised[].latency_p95_ms] | max)}) end),
              (if ($past | length) == 0 then empty
-              else ($base + {phase: "rungs-past-record", error_rate: ([$past[].error_rate] | max),
+              else ($base + {phase: "rungs-past-promise", error_rate: ([$past[].error_rate] | max),
                              latency_p95_ms: ([$past[].latency_p95_ms] | max)}) end),
              ([$rungs[] | select(.name == $bp.gave_at)][0] as $gave
               | if $gave == null then empty
@@ -146,18 +146,9 @@ rows_from() {
 
 # shellcheck source=scripts/lib/loadtest-levels.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/loadtest-levels.sh"
-# shellcheck source=scripts/lib/loadtest-venue-ceilings.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/loadtest-venue-ceilings.sh"
 
-# venue_record prints the fleet the bundle's venue is recorded holding, or null where none is.
-venue_record() {
-  local venue
-  venue="$(jq -r '.run.environment // empty' "$1")"
-  if [ -n "$venue" ] && loadtest_venue_ceiling_agents "$venue" 2>/dev/null; then
-    return 0
-  fi
-  echo null
-}
+# SERVER_FLEET is the fleet one server at production's size holds, as the catch-up leg runs it.
+SERVER_FLEET=4000
 
 main() {
   if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
@@ -172,8 +163,8 @@ main() {
     return 2
   fi
 
-  local rows levels record
-  if ! record="$(venue_record "$bundle")" || ! rows="$(rows_from "$bundle" "$record")" \
+  local rows levels
+  if ! rows="$(rows_from "$bundle" "$SERVER_FLEET")" \
     || ! levels="$(levels_rows "$bundle")"; then
     echo "::error::$bundle could not be read as an evidence bundle." >&2
     return 2

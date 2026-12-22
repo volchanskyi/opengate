@@ -368,7 +368,7 @@ if [ -f "$SHARDS_LIB" ]; then
     fi
   done
 
-  meaningful_go="go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-device-page go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability go-composition-root"
+  meaningful_go="go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-device-page go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-agentapi-edge-alerts go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability go-composition-root"
   if [ "$(mutation_go_shards)" = "$meaningful_go" ]; then
     pass "Go shard ids describe their owned behavior"
   else
@@ -565,20 +565,20 @@ if [ -f "$SHARDS_LIB" ]; then
       fi
     done
     case "$owner" in
-      go-agentapi-connection | go-agentapi-sign-in-line | go-agentapi-handshake | go-agentapi-backfill | go-agentapi-edge-telemetry) : ;;
+      go-agentapi-connection | go-agentapi-sign-in-line | go-agentapi-handshake | go-agentapi-backfill | go-agentapi-edge-telemetry | go-agentapi-edge-alerts) : ;;
       *) agentapi_bad="$agentapi_bad [$rel:owner=$owner]" ;;
     esac
     [ "$owners" -eq 1 ] || agentapi_bad="$agentapi_bad [$rel:owners=$owners]"
     agentapi_owners="$agentapi_owners $owner"
   done < <(find "$REPO_ROOT/server/internal/agentapi" -maxdepth 1 -type f -name '*.go' ! -name '*_test.go' | sort)
-  for required in go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry; do
+  for required in go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-agentapi-edge-alerts; do
     case " $agentapi_owners " in
       *" $required "*) : ;;
       *) agentapi_bad="$agentapi_bad [$required:empty]" ;;
     esac
   done
   if [ -z "$agentapi_bad" ]; then
-    pass "agentapi sources are split across five non-empty file-unit shards"
+    pass "agentapi sources are split across six non-empty file-unit shards"
   else
     fail "agentapi file-unit partition mismatch:$agentapi_bad"
   fi

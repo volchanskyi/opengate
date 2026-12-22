@@ -72,10 +72,10 @@ func (f SQLPoolStatter) PoolStats() DBPoolStats {
 	}
 }
 
-// registrationDurationBuckets span a few milliseconds to the fleet-return promise: 95% of a
-// returning fleet within three minutes and every machine within five.
+// registrationDurationBuckets span a millisecond to the fleet-return promise: 95% of a returning
+// fleet within three minutes and every machine within five. A sign-in reads 1 to 3 ms.
 var registrationDurationBuckets = []float64{
-	0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 180, 300,
+	0.001, 0.002, 0.003, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 180, 300,
 }
 
 // RegistrationDurationBuckets returns the registration timing bounds, widest last.

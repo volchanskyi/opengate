@@ -326,7 +326,7 @@ mutation_web_shard_budget_minutes() {
 }
 
 mutation_go_shards() {
-  echo "go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-device-page go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability go-composition-root"
+  echo "go-api-runtime go-api-limits go-api-proxytrust go-api-intake go-api-status go-api-metrics-grid go-api-converters go-api-device-page go-api-identity go-api-accounts go-api-console-session go-api-tenancy-admin go-api-tags-limits-push go-api-device-control go-api-device-sessions go-api-device-reads go-api-incidents go-api-rules go-api-rules-rollout go-api-enrollment go-api-updates-purge go-agentapi-connection go-agentapi-sign-in-line go-agentapi-handshake go-agentapi-backfill go-agentapi-edge-telemetry go-agentapi-edge-alerts go-domain-rules go-domain-alerts-room go-domain-alerts-record go-domain-persistence go-amt go-updates-certificates go-protocol-wire go-relay-signaling go-observability go-composition-root"
 }
 
 mutation_all_shards() {
@@ -445,7 +445,10 @@ mutation_go_shard_units() {
       echo "file:internal/agentapi/backfill_scheduler.go file:internal/agentapi/backfill_rotation.go file:internal/agentapi/backfill_admission_types.go file:internal/agentapi/backfill_pace.go file:internal/agentapi/conn_backfill.go file:internal/agentapi/resend.go"
       ;;
     go-agentapi-edge-telemetry)
-      echo "file:internal/agentapi/conn_discovery.go file:internal/agentapi/discovery_line.go file:internal/agentapi/conn_telemetry.go file:internal/agentapi/conn_accounting.go file:internal/agentapi/conn_coverage.go file:internal/agentapi/conn_logs.go file:internal/agentapi/conn_history.go file:internal/agentapi/conn_hardware.go file:internal/agentapi/alert_breach.go file:internal/agentapi/alert_rules.go file:internal/agentapi/conn_alerts.go file:internal/agentapi/conn_alerts_evidence.go file:internal/agentapi/alert_rules_catalogue.go file:internal/agentapi/alert_rules_memory.go file:internal/agentapi/vitals.go"
+      echo "file:internal/agentapi/conn_discovery.go file:internal/agentapi/discovery_line.go file:internal/agentapi/conn_telemetry.go file:internal/agentapi/conn_accounting.go file:internal/agentapi/conn_coverage.go file:internal/agentapi/conn_logs.go file:internal/agentapi/conn_history.go file:internal/agentapi/conn_hardware.go file:internal/agentapi/vitals.go"
+      ;;
+    go-agentapi-edge-alerts)
+      echo "file:internal/agentapi/alert_breach.go file:internal/agentapi/alert_rules.go file:internal/agentapi/conn_alerts.go file:internal/agentapi/conn_alerts_evidence.go file:internal/agentapi/alert_rules_catalogue.go file:internal/agentapi/alert_rules_memory.go"
       ;;
     go-domain-rules)
       echo "dir:internal/rules"
@@ -512,7 +515,8 @@ mutation_go_shard_seconds_per_mutant() {
     # The line's mutants are killed by the same package's tests as the connection's.
     go-agentapi-sign-in-line) echo 10 ;;
     go-agentapi-handshake) echo 8 ;;
-    go-agentapi-edge-telemetry) echo 7 ;;
+    # The edge shards are costed at the 7763's 17.5 s a mutant on the 19 and 20 Dec runs.
+    go-agentapi-edge-telemetry | go-agentapi-edge-alerts) echo 18 ;;
     go-agentapi-backfill) echo 3 ;;
     go-domain-rules) echo 12 ;;
     go-domain-alerts-room) echo 39 ;;
@@ -543,6 +547,9 @@ mutation_go_shard_blocking_mutants() {
     # sign_in_line.go's room check: each of its three negations leaves a sign-in waiting on an
     # answer that never comes.
     go-agentapi-sign-in-line) echo 3 ;;
+    # conn_alerts_evidence.go's blob read stops on a read error; negated, a corrupt blob's loop
+    # reads nothing forever.
+    go-agentapi-edge-alerts) echo 1 ;;
     # transport/mps.go's accept loop returns on a cancelled context; negated, it accepts forever.
     go-amt) echo 1 ;;
     # notifications/vapid.go pads a private key to 32 bytes; negated, it prepends zeros forever.

@@ -6,6 +6,7 @@
 #   KUBECTL_RETRY_DELAY     seconds between attempts (default 3)
 #
 # Usage:  . scripts/lib/kubectl-retry.sh   then   kubectl_retry <kubectl args...>
+#   {try} in an argument reads as the attempt's number, so each attempt's pod has a name of its own.
 
 # Dropped-connection texts from kubectl; any other text fails on the first attempt.
 KUBECTL_RETRY_TRANSPORT='EOF|error sending request|connection refused|connection reset|broken pipe|i/o timeout|TLS handshake timeout|Unable to connect to the server|client connection lost|etcdserver: request timed out|http2: |unexpected stream'
@@ -27,6 +28,7 @@ kubectl_retry() {
   local retryable="$KUBECTL_RETRY_TRANSPORT"
   local stdin_copy="" landed="" status=0 attempt=1
   local stderr_copy
+  local -a args
   stderr_copy="$(mktemp)"
 
   if [ "${1:-}" = "--unstarted" ]; then
@@ -46,10 +48,12 @@ kubectl_retry() {
 
   while :; do
     status=0
+    # A pod still being deleted holds its name, so an attempt names its pod afresh.
+    args=("${@//\{try\}/$attempt}")
     if [ -n "$stdin_copy" ]; then
-      kubectl "$@" <"$stdin_copy" 2>"$stderr_copy" || status=$?
+      kubectl "${args[@]}" <"$stdin_copy" 2>"$stderr_copy" || status=$?
     else
-      kubectl "$@" 2>"$stderr_copy" </dev/null || status=$?
+      kubectl "${args[@]}" 2>"$stderr_copy" </dev/null || status=$?
     fi
 
     if [ "$status" -eq 0 ]; then

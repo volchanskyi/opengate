@@ -131,9 +131,9 @@ window and the matrix are the `build-agent` job in
 
 Every pushed image is signed and attested using [Sigstore](https://sigstore.dev/) keyless signing:
 
-1. **Cosign keyless signing** — `sigstore/cosign-installer@v3` + `cosign sign --yes` using GitHub Actions OIDC identity. No secret keys to manage — the signature is tied to the workflow identity and verified against the Sigstore transparency log.
+1. **Cosign keyless signing** — `sigstore/cosign-installer` + `cosign sign --yes` using GitHub Actions OIDC identity. No secret keys to manage — the signature is tied to the workflow identity and verified against the Sigstore transparency log.
 2. **SLSA provenance** — `docker/build-push-action@v7` with `provenance: true` embeds [SLSA Build Level 2](https://slsa.dev/) provenance as an OCI attestation.
-3. **SBOM generation** — `anchore/sbom-action@v0` generates an SPDX JSON SBOM from the built image, then `cosign attest` attaches it as a signed attestation to the image digest.
+3. **SBOM generation** — `anchore/sbom-action` generates an SPDX JSON SBOM from the built image, then `cosign attest` attaches it as a signed attestation to the image digest.
 
 #### Verifying an image
 

@@ -429,7 +429,9 @@ files with a command runner that runs no test
 ([`mutation-web-count.sh`](../../scripts/mutation-web-count.sh)), so a console
 grown past a shard's budget is reported by that check rather than by a shard cut
 off at the cap. A projection past its budget turns the run red, and the night's
-alert names each shard past its budget with its projected minutes.
+alert names each shard past its budget with its projected minutes, and each shard
+whose job did not finish, read from the run's own jobs: a shard cut at its time
+limit uploads its report first, so the scores still publish.
 The web shards' reports are joined into one by
 [`mutation-merge-web.sh`](../../scripts/mutation-merge-web.sh), which refuses two
 shards reporting one file.
