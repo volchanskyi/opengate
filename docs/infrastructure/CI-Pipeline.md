@@ -579,9 +579,10 @@ The browser speed specs — typing echo and download rate over the stack's shape
 routers, and the page's memory through a long download — run nightly and on
 dispatch in [`e2e-performance.yml`](../../.github/workflows/e2e-performance.yml),
 in Chromium alone, and alert when the run does not pass. The specs run as tries
-on a runner whose processor is permitted, asking for a fresh runner after a refused
-one, and a night whose every runner was refused alerts that it was skipped
-([ADR-107](../adr/ADR-107-where-a-run-happens.md)). Each spec records its
+on a runner whose processor is permitted, read against a list of their own
+([`refused-processors.sh`](../../scripts/lib/refused-processors.sh)), asking for a
+fresh runner after a refused one, and a night whose every runner was refused
+alerts that it was skipped ([ADR-107](../adr/ADR-107-where-a-run-happens.md)). Each spec records its
 readings beside their limits; each download over Direct also records the
 processor its agent's container and its browser used while the rate was read,
 so a slow night says which side was busy. And

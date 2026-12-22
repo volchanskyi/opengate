@@ -92,7 +92,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
           toolchain: ${{ env.RUST_VERSION }}
-      - uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # v2
+      - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           workspaces: agent
           cache-on-failure: true
@@ -206,6 +206,7 @@ jobs:
           - { language: go, shard: go-agentapi-handshake }
           - { language: go, shard: go-agentapi-backfill }
           - { language: go, shard: go-agentapi-edge-telemetry }
+          - { language: go, shard: go-agentapi-edge-alerts }
           - { language: go, shard: go-domain-rules }
           - { language: go, shard: go-domain-alerts-room }
           - { language: go, shard: go-domain-alerts-record }
@@ -292,7 +293,7 @@ jobs:
         if: matrix.language == 'rust'
         with:
           toolchain: ${{ env.RUST_VERSION }}
-      - uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # v2
+      - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         if: matrix.language == 'rust'
         with:
           workspaces: agent
@@ -697,14 +698,32 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-pinned-tools
 
+      - name: Read the shards that did not finish
+        id: cut
+        # A shard cut at its job's time limit ends cancelled after its report uploads, so the publish
+        # job reads it and the run's own jobs name it.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          cut="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[]
+            | select(.name | startswith("Mutation ("))
+            | select(.conclusion == "cancelled" or .conclusion == "failure" or .conclusion == "timed_out")
+            | "\(.name | ltrimstr("Mutation (") | rtrimstr(")")) (\(.conclusion))"')"
+          echo "shards=$(paste -sd ',' - <<<"$cut" | sed 's/,/, /g')" >>"$GITHUB_OUTPUT"
+
       - name: Send Telegram alert
-        # Says which of the three the publish job met, and names a shard past its budget. A refused
-        # send fails this job alone, so the verdict the gate reads stays the run's.
+        # Says which of the three the publish job met, and names a shard past its budget or cut short.
+        # A refused send fails this job alone, so the verdict the gate reads stays the run's.
         if: always()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.DEPLOY_TELEGRAM_BOT_TOKEN }}
@@ -715,11 +734,13 @@ jobs:
           JOB_STATUS: ${{ needs.publish.result }}
           BUDGET_STATUS: ${{ needs.shard-budget.result }}
           BUDGET_OVER: ${{ needs.shard-budget.outputs.over }}
+          CUT: ${{ steps.cut.outputs.shards }}
         run: |
           set -euo pipefail
           # A cancel is what skips the publish job once the run it reads has finished.
           if [ "$JOB_STATUS" = "skipped" ]; then JOB_STATUS="cancelled before publishing"; fi
-          if [ "$JOB_STATUS" = "success" ] && [ "${FINDING:-0}" != "1" ] && [ "$BUDGET_STATUS" = "success" ]; then
+          if [ "$JOB_STATUS" = "success" ] && [ "${FINDING:-0}" != "1" ] && [ "$BUDGET_STATUS" = "success" ] \
+            && [ -z "$CUT" ]; then
             echo "No alert sent: the run finished and found nothing."
             exit 0
           fi
@@ -730,6 +751,10 @@ jobs:
               "$JOB_STATUS" "$RUN_URL")"
           else
             MSG="$(printf 'Mutation run: the scores were published.\n\nRun: %s' "$RUN_URL")"
+          fi
+          if [ -n "$CUT" ]; then
+            MSG="$(printf 'Mutation shards that did not finish: %s. A shard cut at its time limit is split in scripts/lib/mutation-shards.sh.\n\n%s' \
+              "$CUT" "$MSG")"
           fi
           # The budget runs beside the matrix, so its line leads the publish job's message.
           if [ "$BUDGET_STATUS" != "success" ]; then

@@ -3,11 +3,12 @@
 # holding an entry of scripts/lib/refused-processors.sh is refused.
 #
 # Usage:
-#   scripts/runner-processor.sh >>"$GITHUB_OUTPUT"
+#   scripts/runner-processor.sh >>"$GITHUB_OUTPUT"               a performance leg
+#   scripts/runner-processor.sh speed-specs >>"$GITHUB_OUTPUT"   the browser speed specs
 #
 # Exit codes:
 #   0  read; prints permitted=true|false and processor=<model>
-#   2  lscpu names no processor model
+#   2  lscpu names no processor model, or the argument names no list
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,10 +21,19 @@ if [ -z "$model" ]; then
   exit 2
 fi
 
+case "${1:-}" in
+  "") list=refused_processors ;;
+  speed-specs) list=speed_spec_refused_processors ;;
+  *)
+    echo "::error::$1 names no list of refused processors" >&2
+    exit 2
+    ;;
+esac
+
 permitted=true
 while IFS= read -r refused; do
   case "$model" in *"$refused"*) permitted=false ;; esac
-done < <(refused_processors)
+done < <("$list")
 
 echo "permitted=$permitted"
 echo "processor=$model"

@@ -100,9 +100,17 @@ measures the chip. A job cannot ask GitHub for a processor, so every leg
 job as jobs `try-1` to `try-4`, its steps written once under `try-1` and named by
 the others through a YAML anchor, whose step after the checkout reads the model `lscpu` names against
 [`refused-processors.sh`](../../scripts/lib/refused-processors.sh)
-([`runner-processor.sh`](../../scripts/runner-processor.sh)). A refused runner
-skips every later step and the caller asks for a fresh one, up to four tries in a
-row. Four refusals skip the job and name the four processors: a leg leaves a
+([`runner-processor.sh`](../../scripts/runner-processor.sh)). The speed nightly
+reads a list of its own, which refuses the AMD EPYC 9V74 and the Xeon 8573C as
+well. On the 9V74 the agent spent 0.42-0.49 of a core on the Direct download at
+100 Mbit/s against 0.27-0.31 on a Xeon 6975P-C, and the download with typing read
+81.5, 87.8 and 76.3% of the line on the same code that reads 86-92% on the Xeon.
+The 8573C's two nights read lowest in four of the six 100 Mbit/s rows, and the
+download with 1% of packets reordered read 75.7% there against 90.3% on a 6975P-C
+on the same commit. The three chips together come up on about 43% of x86 runners,
+so four refusals in a row skip about one night in 30. The legs keep the shared
+list. A refused runner skips every later step and the caller asks for a fresh
+one, up to four tries in a row. Four refusals skip the job and name the four processors: a leg leaves a
 `perf-skipped-<leg>` record that the trend lists on its summary page and in its
 alert, and the speed nightly alerts that it was skipped. The 7763 came up on 4 of
 19 speed nights, so four in a row is about one night in 500. Rejected: a single

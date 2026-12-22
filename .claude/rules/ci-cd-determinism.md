@@ -119,7 +119,8 @@ processor, and [ADR-123](../../docs/adr/ADR-123-alert-delivery.md) for environme
 - Each try after the first runs only when the one before it was refused; four refusals skip the
   job and name the four processors on the summary page and in the alert.
 - The refused processors are listed in
-  [`refused-processors.sh`](../../scripts/lib/refused-processors.sh).
+  [`refused-processors.sh`](../../scripts/lib/refused-processors.sh): one list for the legs, and
+  one for the browser speed specs, which holds the legs' list and more.
 - Examples: [`perf-leg.yml`](../../.github/workflows/perf-leg.yml) and
   [`e2e-performance.yml`](../../.github/workflows/e2e-performance.yml).
 

@@ -254,14 +254,17 @@ measurement is declared deliberately unlimited with that reason written beside
 it, because a measurement in neither list reads from the outside exactly like
 one nobody decided about.
 
-**A held rung keeps the ordinary promises up to its venue's record.** The
-record is the largest fleet the venue has been shown to hold with no machine
-lost ([`loadtest-venue-ceilings.sh`](../../scripts/lib/loadtest-venue-ceilings.sh)),
-and the ladder passes it by design. A rung past the record that stays inside
-`gave_out` is reported against the same marks, as the rung that gave is. On
-2026-12-17 the 12,000 rung held on a Xeon 6975P-C with one refused dial among
-its arrivals, and a workstation rerun lost 16 machines there; the 8,000 rung
-lost none on either.
+**A held rung keeps the ordinary promises up to one server's fleet.** That
+fleet is what one server at production's size holds, the fleet the catch-up leg
+runs ([`catch-up.yaml`](../../load/profiles/catch-up.yaml),
+[`loadtest-bundle-rows.sh`](../../scripts/loadtest-bundle-rows.sh)), and the
+ladder passes it by design. A rung past it that stays inside `gave_out` is
+reported against the same marks, as the rung that gave is. The venue's record
+([`loadtest-venue-ceilings.sh`](../../scripts/lib/loadtest-venue-ceilings.sh))
+sizes the volume leg instead. The 8,000 rung lost no machine on a Xeon 6975P-C
+or an EPYC 9V45, and lost 0.18-0.53% of its machines on a Xeon 8573C and an
+EPYC 9V74, dials refused and enrolments answered "request timeout", so a promise
+held past one server's fleet failed on the runner's chip rather than the product.
 
 ### The sweeps
 

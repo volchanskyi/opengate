@@ -67,7 +67,9 @@ vm_stamp() {
 # reading vm_push's own settings; finding it shows the whole push was stored.
 vm_push_landed() {
   local found
-  found="$(kubectl_retry run "vm-landed-$$" -n "$ns" --rm -i --restart=Never \
+  # Each read-back names its pod afresh, since one that timed out may still be being deleted.
+  vm_landed_reads=$((${vm_landed_reads:-0} + 1))
+  found="$(kubectl_retry run "vm-landed-$$-${vm_landed_reads}-{try}" -n "$ns" --rm -i --restart=Never \
     --image="$image" -- \
     curl -sS --fail --max-time 30 -G "http://${svc}.${ns}.svc:8428/api/v1/export" \
     --data-urlencode "match[]=${landed_match}" \
@@ -109,9 +111,11 @@ vm_push() {
   [ -z "$tmp_file" ] || rm -f "$tmp_file"
 
   local status=0 landed_match
+  # Each push names its pod afresh, since the last push's pod may still be deleting.
+  vm_pushes=$((${vm_pushes:-0} + 1))
   landed_match="$(printf 'ci_run_info{env="ci",workflow="%s",run_id="%s"}' \
     "$(vm_label_escape "${GITHUB_WORKFLOW:-local}")" "$(vm_label_escape "${GITHUB_RUN_ID:-local}")")"
-  kubectl_retry --landed vm_push_landed --stdin run "vm-push-$$" -n "$ns" --rm -i --restart=Never \
+  kubectl_retry --landed vm_push_landed --stdin run "vm-push-$$-${vm_pushes}-{try}" -n "$ns" --rm -i --restart=Never \
     --image="$image" -- \
     curl -sS --fail --max-time 30 \
     -X POST "http://${svc}.${ns}.svc:8428/api/v1/import/prometheus" \
