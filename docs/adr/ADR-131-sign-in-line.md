@@ -96,6 +96,14 @@ dropped hears nothing and redials when its connection's 90 s idle limit runs out
 Linux drops a connection request before its handshake when a listener's queue is
 full, and HiveMQ caps handshakes in progress, for the same reason.
 
+**A connection may take up to 2,400 ms while a whole fleet returns.** The dials the
+line lets through share a processor that is 99% busy, so each takes longer while the
+fleet as a whole is back sooner: on the Neoverse-N2, 95% of 4,000 machines are back in
+108 to 164 s. The catch-up night fails when the slowest 5% of connections pass the
+limit, which is the slowest of 16 nights on the ARM runner, 2,369 ms, rounded up to
+the next 100 ms ([`catch-up.yaml`](../../load/profiles/catch-up.yaml)). The same night
+holds 95% of the fleet to 180 s and all of it to 300 s, the times a customer sees.
+
 **While machines wait, the console's requests wait too.** A signed-in console
 request takes one of a few places, sized per processor of the same share
 ([`console_line.go`](../../server/internal/api/console_line.go)), while any

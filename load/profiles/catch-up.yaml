@@ -36,9 +36,10 @@ gates:
     metric: error_rate
     max: 0.02
     blocking: true
+  # The slowest of 16 ARM nights connected 95% within 2369 ms, rounded up to the next 100 ms.
   - series: quic/quic-agents/connect
     metric: latency_p95_ms
-    max: 500
+    max: 2400
     blocking: true
   - series: quic/quic-agents/register
     metric: latency_p50_ms
