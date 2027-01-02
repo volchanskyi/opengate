@@ -257,8 +257,12 @@ one nobody decided about.
 **A held rung keeps the ordinary promises up to one server's fleet.** That
 fleet is what one server at production's size holds, the fleet the catch-up leg
 runs ([`catch-up.yaml`](../../load/profiles/catch-up.yaml),
-[`loadtest-bundle-rows.sh`](../../scripts/loadtest-bundle-rows.sh)), and the
-ladder passes it by design. A rung past it that stays inside `gave_out` is
+[`loadtest-profile.sh`](../../scripts/lib/loadtest-profile.sh)), and the
+ladder passes it by design. The breakpoint's trend check judges the machines a
+ladder held against its median up to the same fleet
+([`perf-regression-check.sh`](../../scripts/perf-regression-check.sh)), so a ladder
+that held 8,000 on a night its chip usually holds 12,000 passes with its count
+reported. A rung past it that stays inside `gave_out` is
 reported against the same marks, as the rung that gave is. The venue's record
 ([`loadtest-venue-ceilings.sh`](../../scripts/lib/loadtest-venue-ceilings.sh))
 sizes the volume leg instead. The 8,000 rung lost no machine on a Xeon 6975P-C

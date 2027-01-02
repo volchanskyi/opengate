@@ -112,10 +112,10 @@ gates:
     metric: inventory_stored
     min: 4000
     blocking: true
-  # The ARM run's last inventory stored at 960 s, rounded up to the next whole minute.
+  # The slowest of 31 ARM runs stored its last inventory at 1145 s, rounded up to the next minute.
   - series: quic/inventory/inventory
     metric: inventory_all_seconds
-    max: 1020
+    max: 1200
     blocking: true
   - series: service/server/measured
     metric: cpu_percent

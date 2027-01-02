@@ -9,7 +9,7 @@
 #
 # Exit codes:
 #   0  nothing past its window
-#   1  a held leg past its window, a breakpoint below its median, or a rung missing its promise
+#   1  a held leg past its window, a ladder holding too few machines, or a rung off its promise
 #   2  the question could not be asked
 #
 # Usage: perf-regression-check.sh <bundle.json>...   (a leg is named by the bundle's directory)
@@ -178,9 +178,10 @@ judge_level() { # leg workload measurement scenario current
   fi
 }
 
-# judge_capacity fails a ladder that held fewer machines than the median of its nights.
+# judge_capacity fails a ladder that held fewer machines than the median of its nights, judged up
+# to one server's fleet; a ladder holding that fleet or more passes with its count reported.
 judge_capacity() { # bundle leg workload
-  local bundle="$1" leg="$2" workload="$3" held entry median count expected
+  local bundle="$1" leg="$2" workload="$3" held entry median count bar expected
   held="$(jq -r '.breaking_point.held_agents // empty' "$bundle")"
   [ -n "$held" ] || return 0
   entry="$(window_of breakpoint_held_agents "$leg/ladder/$workload")"
@@ -189,8 +190,9 @@ judge_capacity() { # bundle leg workload
     record "$leg · machines held" "fewer than $MIN_WINDOW_DATES nights on this chip" "$held" "—"
     return 0
   fi
-  expected="≥ $(short "$median"): the median of $count nights on this chip"
-  if awk -v a="$held" -v b="$median" 'BEGIN { exit !(a + 0 < b + 0) }'; then
+  bar="$(awk -v m="$median" -v f="$(server_fleet)" 'BEGIN { printf "%g", (m + 0 < f + 0) ? m : f }')"
+  expected="≥ $bar: the median of $count nights on this chip, up to one server's fleet"
+  if num_gt "$bar" "$held"; then
     REGRESSIONS+=("$leg held_agents: $(short "$median") -> $held (below the median of its last ${WINDOW_DATES} nights on this chip)")
     record "$leg · machines held" "$expected" "$held" "FAIL"
   else

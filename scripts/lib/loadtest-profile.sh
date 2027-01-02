@@ -48,6 +48,11 @@ json.dump(rows, sys.stdout)
 PY
 }
 
+# server_fleet prints the fleet one server at production's size holds, as the catch-up leg runs it.
+server_fleet() {
+  echo 4000
+}
+
 # signin_promise prints the ordinary sign-in promise a profile's limits hold the machines to: the
 # median and slowest-5% marks in milliseconds, tab-separated; nothing for a profile with none.
 signin_promise() { # profile

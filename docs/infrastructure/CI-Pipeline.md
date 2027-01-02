@@ -512,8 +512,8 @@ publish job's result. A held leg's tail past its line is pushed flagged and left
 out of later windows, so one slow night never moves the median the next is judged
 by, and the leg fails only when it is past its line on two of its last three
 nights. The server's and database's levels past one and a half times their median
-read over and fail nothing; a breakpoint holding fewer machines than its median
-fails the night, and so does a scaling rung that misses the ordinary sign-in
+read over and fail nothing; a breakpoint holding fewer machines than its median,
+judged up to one server's fleet, fails the night, and so does a scaling rung that misses the ordinary sign-in
 promise on a chip where most of its nights kept it. Each sample's workload label
 carries the profile's name, load version and digest; nights are matched by name
 and version, so a profile whose limits changed keeps its nights, and a change in

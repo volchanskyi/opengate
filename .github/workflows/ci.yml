@@ -73,7 +73,7 @@ jobs:
         with:
           # Pinned in scripts/lib/tool-versions.sh; a bare name is whatever
           # released this morning.
-          tool: cargo-nextest@0.9.154
+          tool: cargo-nextest@0.9.155
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2 — newer pin requires explicit tool input
         with:
