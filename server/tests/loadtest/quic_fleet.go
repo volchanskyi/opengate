@@ -125,7 +125,8 @@ func (f *QUICFleet) startOne(after time.Duration) {
 	turn := time.Now().Add(after)
 	go func() {
 		defer f.wg.Done()
-		if !waitOut(ctx, after) {
+		// The wait runs to the machine's turn, so a goroutine that starts late still dials on time.
+		if !waitOut(ctx, time.Until(turn)) {
 			// stopOne already removed the machine from the level.
 			f.noteEnd(index)
 			return

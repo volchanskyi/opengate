@@ -300,7 +300,10 @@ measurement was not taken. The other legs keep one allowance shared.
 
 **A generator that fell behind voids its phase; a server that took arrivals slower
 is a reading.** Each phase records the share of its dials the machine generator
-began more than 0.1 s past their turn. Past 1% the phase followed the generator's
+began more than 0.1 s past their turn. Each machine waits until its turn and never for
+a length of time counted from when its task first ran, as k6 and wrk2 time their sends,
+so a pause while a batch is asked for delays the dials due during it and none after
+([`quic_fleet.go`](../../server/tests/loadtest/quic_fleet.go)). Past 1% the phase followed the generator's
 schedule and the run is thrown out, in every profile and on every rung, the rungs
 past a breaking point included, since a late generator would set that answer
 ([`validity.go`](../../server/tests/loadtest/validity.go)). The share of offered
