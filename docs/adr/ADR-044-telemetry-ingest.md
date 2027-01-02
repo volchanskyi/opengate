@@ -182,14 +182,17 @@ rebuilt for each count, on 2026-11-30:
 Every count kept live readings on time, so four places, the fastest, is the count;
 eight stored more slowly than four.
 
-**A fleet's inventories are stored within seventeen minutes.** The promise is the pace
-measured on production's chip, written down by one rule: the ARM burst leg of
-`perf-shapes.yml` run 47093016985 stored its last of 4,000 inventories at 960.0 s, through
-the COPY store and four places, with the server at production's limits, and the limit is
-that time rounded up to the next whole minute, 1,020 s
-([`burst.yaml`](../../load/profiles/burst.yaml)). It blocks the night. An MSP's 4,000
-machines back from a release restart each send a changed software list, and every list is
-in the store before the seventeenth minute ends.
+**A fleet's inventories are stored within twenty minutes.** The promise is the pace
+measured on production's chip, written down by one rule: over 31 nights of the ARM burst
+leg of `perf-shapes.yml` on the Neoverse-N2, through the COPY store and four places, with
+the server at production's limits, the last of 4,000 inventories stored at 860 to 1,145 s
+on unchanged storing code, and the limit is the slowest night, run 51154594876 at
+1,145.0 s, rounded up to the next whole minute, 1,200 s
+([`burst.yaml`](../../load/profiles/burst.yaml)). One night's reading spreads by a fifth
+with how hard the runner holds the server to its processor, so the limit comes from the
+spread, not from a single run. It blocks the night. An MSP's 4,000 machines back from a
+release restart each send a changed software list, and every list is in the store before
+the twentieth minute ends.
 
 **Live readings keep 98.5% on time while a fleet's inventories are stored.** The burst's
 live limit is the lowest share of live windows five ARM burst runs kept within 5 s through

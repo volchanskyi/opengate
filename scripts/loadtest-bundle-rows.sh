@@ -144,11 +144,11 @@ rows_from() {
   ' "$1"
 }
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/loadtest-levels.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/loadtest-levels.sh"
-
-# SERVER_FLEET is the fleet one server at production's size holds, as the catch-up leg runs it.
-SERVER_FLEET=4000
+. "$HERE/lib/loadtest-levels.sh"
+# shellcheck source=scripts/lib/loadtest-profile.sh
+. "$HERE/lib/loadtest-profile.sh"
 
 main() {
   if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
@@ -164,7 +164,7 @@ main() {
   fi
 
   local rows levels
-  if ! rows="$(rows_from "$bundle" "$SERVER_FLEET")" \
+  if ! rows="$(rows_from "$bundle" "$(server_fleet)")" \
     || ! levels="$(levels_rows "$bundle")"; then
     echo "::error::$bundle could not be read as an evidence bundle." >&2
     return 2

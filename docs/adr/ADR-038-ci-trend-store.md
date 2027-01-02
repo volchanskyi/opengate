@@ -100,7 +100,8 @@ morning on one model read hundreds of milliseconds every night and a few on ever
 other. The server's and the database's levels past one and a half times their
 median read over and fail nothing, since a level moves with the runner as much as
 with the code. A breakpoint holding fewer machines than its median fails the
-night. The scaling sweep's four rungs each run on a runner of their own and in
+night, judged up to one server's fleet: a ladder holding that fleet or more passes,
+and its count is reported. The scaling sweep's four rungs each run on a runner of their own and in
 thirty nights shared a chip once, so a rung fails the night when it misses the
 ordinary sign-in promise on a chip where most of its nights kept it, and the
 sweep's sizing figure, the smallest share that kept it, is published and judged
